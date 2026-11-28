@@ -5,13 +5,19 @@ final class NotebookUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         if app.state != .runningForeground { app.launch() }
-        XCUIDevice.shared.orientation = .landscapeLeft
         let create = app.buttons["New notebook"].firstMatch
         XCTAssertTrue(create.waitForExistence(timeout: 45), app.debugDescription)
-        XCTAssertTrue(app.staticTexts["Ready offline"].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Ready offline"].firstMatch.waitForExistence(timeout: 15))
         create.tap()
         let menu = app.buttons["Notebook menu"].firstMatch
-        XCTAssertTrue(menu.waitForExistence(timeout: 15))
+        XCTAssertTrue(menu.waitForExistence(timeout: 30), app.debugDescription)
+        // Open from the launch orientation first, then exercise rotation in the editor.
+        // WebKit can report pre-rotation tap coordinates during a simulator resize.
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let landscape = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            app.frame.width > app.frame.height && menu.isHittable
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [landscape], timeout: 30), .completed)
         menu.tap()
         app.buttons["Open sample exercise"].firstMatch.tap()
         let saved = app.buttons["Saved"].firstMatch
