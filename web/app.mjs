@@ -1,5 +1,5 @@
 import { imageSize, initialImageSize } from "./image-size.mjs";
-import { updatePanel } from "./updates.mjs";
+import { releaseLookup, updatePanel } from "./updates.mjs";
 import { pageSidebar } from "./pages.mjs";
 import { arrangedPages, sourceIndex } from "./engine.mjs";
 import { erasePart } from "./eraser.mjs";
@@ -2916,6 +2916,22 @@ function paperMenu() {
     );
   });
 }
+function showUpdates(anchor, offered) {
+  openPop(anchor, "updates", "Software updates", () => updatePanel(pop, {
+    installed: installedVersion,
+    bundledIPad, hosted: location.origin === "https://kam1kaze00.github.io" && location.pathname.startsWith("/Gridnote/"),
+    portable: !bundledIPad && location.origin === "http://127.0.0.1:48765" && !/Macintosh/.test(navigator.userAgent),
+    checkpoint: async () => {
+      await notebookQueue;
+      if (pendingImageImports.size) await Promise.allSettled(pendingImageImports);
+      await flush();
+      if (book) await saveState("view-" + book.id, positionState());
+    },
+    restart: resumeAfterUpdate,
+    lookup: lookupRelease, offered,
+    position: () => positionPop(anchor),
+  }));
+}
 async function fileMenu() {
   const records = await library().catch(() => {
     notify("The local library is unavailable. You can still download your open notebook.");
@@ -2937,22 +2953,7 @@ async function fileMenu() {
         "noopener",
       ),
     );
-    menuAction("Check for Updates…", () => {
-      const anchor = $("files");
-      openPop(anchor, "updates", "Software updates", () => updatePanel(pop, {
-        installed: document.querySelector('meta[name="gridnote-version"]').content,
-        bundledIPad, hosted: location.origin === "https://kam1kaze00.github.io" && location.pathname.startsWith("/Gridnote/"),
-        portable: !bundledIPad && location.origin === "http://127.0.0.1:48765" && !/Macintosh/.test(navigator.userAgent),
-        checkpoint: async () => {
-          await notebookQueue;
-          if (pendingImageImports.size) await Promise.allSettled(pendingImageImports);
-          await flush();
-          if (book) await saveState("view-" + book.id, positionState());
-        },
-        restart: resumeAfterUpdate,
-        position: () => positionPop(anchor),
-      }));
-    });
+    menuAction("Check for Updates…", () => showUpdates($("files")));
     if (book) {
       menuAction("Rename notebook…", () => {
         openPop($("files"), "rename", "Notebook name", () => {
@@ -3527,8 +3528,20 @@ $("pdfnext").onclick = () => {
 };
 grainReady.then(backgroundReady);
 const launcher = globalThis.GridnoteLauncher.mount($("welcome"), {
-  start: action => run(() => enterFromLauncher(action)),
+  start: action => {
+    if (action === "update") { showUpdates($("launcher-update"), offeredRelease); return; }
+    if (popupKind === "updates") closePop();
+    run(() => enterFromLauncher(action));
+  },
 });
+const installedVersion = document.querySelector('meta[name="gridnote-version"]').content;
+let offeredRelease = null;
+const lookupRelease = releaseLookup(installedVersion, release => {
+  offeredRelease = release.order > 0 ? release : null;
+  launcher.showUpdate(!!offeredRelease);
+  $("editor-update").hidden = !offeredRelease;
+});
+$("editor-update").onclick = () => showUpdates($("editor-update"), offeredRelease);
 function refreshDetection() {
   detectHardware().then(() => {
     if (book) refresh();
@@ -3570,6 +3583,11 @@ async function resumeAfterUpdate() {
   document.body.inert = true;
   try {
     await notebookQueue;
+    if (!$("welcome").hidden) {
+      sessionStorage.removeItem("gridnote-update-resume");
+      location.reload();
+      return;
+    }
     if (!book) throw Error("Open a notebook to save your place.");
     if (pendingImageImports.size) await Promise.allSettled(pendingImageImports);
     const id = book.id, view = positionState();
@@ -3635,3 +3653,5 @@ async function prepareOffline() {
   }
 }
 prepareOffline();
+// One metadata request per launch. A failed check leaves the writing interface alone.
+if (installedVersion !== "development" && navigator.onLine) lookupRelease().catch(() => {});

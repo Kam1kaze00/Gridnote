@@ -2,7 +2,7 @@ import AppKit
 import UniformTypeIdentifiers
 import WebKit
 
-final class LauncherController: NSWindowController, WKScriptMessageHandler, NSWindowDelegate {
+final class LauncherController: NSWindowController, WKScriptMessageHandler, WKNavigationDelegate, NSWindowDelegate {
   private static let cardWidth: CGFloat = 428
   private var cardHeight: CGFloat
   private let start: (String, URL?) -> Void
@@ -29,12 +29,19 @@ final class LauncherController: NSWindowController, WKScriptMessageHandler, NSWi
     }
     config.userContentController.add(self, name: "gridnoteLauncher")
     web = WKWebView(frame: .zero, configuration: config)
+    web.navigationDelegate = self
     web.underPageBackgroundColor = chromeBackground
     window.contentView = web
     let url = Bundle.main.url(forResource: "launcher", withExtension: "html")
       ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("web/launcher.html")
     web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+  }
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    setUpdateAvailable(ReleaseUpdates.shared.updateAvailable)
+  }
+  func setUpdateAvailable(_ available: Bool) {
+    web.evaluateJavaScript("window.launcherView?.showUpdate(\(available))")
   }
   required init?(coder: NSCoder) { nil }
   private func fitCard() {
@@ -97,6 +104,7 @@ final class LauncherController: NSWindowController, WKScriptMessageHandler, NSWi
         height.isFinite, height > 0 else { return }
       cardHeight = CGFloat(height)
       fitCard()
+    case "update": ReleaseUpdates.shared.check(nil)
     case "open": openDocument(nil)
     case "continue", "new": start(action, nil)
     default: break

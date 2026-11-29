@@ -1,7 +1,7 @@
 (function (global) {
   function mount(host, options) {
     host.innerHTML = `<section class="start-card" aria-labelledby="start-title">
-      <div class="identity"><img src="./assets/icon-192.png" width="35" height="35" alt=""><h1 id="start-title">Gridnote</h1></div>
+      <div class="identity"><img src="./assets/icon-192.png" width="35" height="35" alt=""><h1 id="start-title">Gridnote</h1><button type="button" class="update-badge" id="launcher-update" hidden>Update</button></div>
       <button id="continue" hidden><span><b>Continue notebook</b><small></small></span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 7 7-7 7"/></svg></button>
       <div class="start-actions">
@@ -39,7 +39,9 @@
       }, { passive: false });
       control.onclick = () => options.start(action);
     }
-    return { recent };
+    const update = find("launcher-update");
+    update.onclick = () => options.start("update");
+    return { recent, showUpdate(available) { update.hidden = !available; } };
   }
   global.GridnoteLauncher = { mount };
 })(globalThis);

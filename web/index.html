@@ -23,11 +23,12 @@
         ><span class="chevron">⌄</span>
       </button>
       <div class="spacer"></div>
+      <button type="button" class="update-badge" id="editor-update" title="Install the available Gridnote update" hidden>Update</button>
       <button id="saved" hidden>Saved</button
       ><button id="solve" class="document secondary" hidden>Solve</button
-      ><button id="preview" class="document secondary" hidden>
-        Preview PDF</button
-      ><button id="export" class="document primary" hidden>Export PDF</button>
+      ><button id="preview" class="document secondary" aria-label="Preview PDF" title="Preview PDF" hidden>
+        <span>Preview PDF</span><svg aria-hidden="true" viewBox="0 0 24 24"><use href="./assets/tools.svg#pdf-preview"/></svg></button
+      ><button id="export" class="document primary" aria-label="Export PDF" title="Export PDF" hidden><span>Export PDF</span><svg aria-hidden="true" viewBox="0 0 24 24"><use href="./assets/tools.svg#pdf-export"/></svg></button>
     </header>
     <nav id="tools" aria-label="Notebook tools" hidden>
       <div class="group" id="toolset" role="toolbar" aria-label="Writing tools"></div>

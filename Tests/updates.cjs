@@ -15,8 +15,13 @@ async function installHosted(browser, installed) {
         'name="gridnote-version" content="' + installed + '"', 'name="gridnote-version" content="' + next + '"') });
     } else await route.fulfill({ response: source });
   });
-  await context.route("https://api.github.com/repos/Kam1kaze00/Gridnote/releases/latest", r =>
-    r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { tag_name: "v" + next, prerelease: false, draft: false } }));
+  let releaseReply;
+  const held = new Promise(resolve => { releaseReply = resolve; });
+  await context.route("https://api.github.com/repos/Kam1kaze00/Gridnote/releases/latest", async r => {
+    await held;
+    await r.fulfill({ headers: { "access-control-allow-origin": "*" },
+      json: { tag_name: "v" + next, prerelease: false, draft: false } });
+  });
   try {
     await page.goto(hosted);
     await page.click("#new");
@@ -24,12 +29,16 @@ async function installHosted(browser, installed) {
     const box = await page.locator("#sheet").boundingBox();
     await page.mouse.click(box.x + 110, box.y + 100);
     await page.fill("#editor", "Keep this lecture note");
+    const before = await page.locator("#sheet").boundingBox();
+    releaseReply();
+    await page.locator("#editor-update").waitFor();
+    assert.equal(await page.locator("#popover").isVisible(), false);
+    assert(await page.locator("#editor").evaluate(el => el === document.activeElement));
+    assert.deepEqual(await page.locator("#sheet").boundingBox(), before);
     await page.keyboard.press("Control+Enter");
     await page.getByRole("button", { name: "Zoom in", exact: true }).click();
     const zoom = await page.locator("#zoom").textContent();
     const y = await page.locator("#view").evaluate(el => { el.scrollTop = 555; return el.scrollTop; });
-    await page.click("#files");
-    await page.getByRole("button", { name: "Check for Updates…" }).click();
     published = true;
     await page.evaluate(() => {
       const write = Storage.prototype.setItem;
@@ -38,8 +47,8 @@ async function installHosted(browser, installed) {
         return write.call(this, key, value);
       };
     });
-    const update = page.getByRole("button", { name: "Update", exact: true });
-    await update.click();
+    await page.click("#editor-update");
+    const update = page.locator("#popover").getByRole("button", { name: "Update", exact: true });
     await page.getByRole("status").filter({ hasText: "Update paused." }).waitFor();
     assert.equal(await page.locator("#zoom").textContent(), zoom);
     await page.evaluate(() => { window.permitResume = true; });
@@ -54,6 +63,15 @@ async function installHosted(browser, installed) {
       return !sessionStorage.getItem("gridnote-update-resume") &&
         record.book.objects.some(o => o.content.text?._0 === "Keep this lecture note");
     }));
+    published = false;
+    await page.goto(hosted);
+    await page.locator("#launcher-update").waitFor();
+    assert.equal(await page.locator("#popover").isVisible(), false);
+    published = true;
+    await Promise.all([page.waitForEvent("domcontentloaded"), page.click("#launcher-update")]);
+    await page.locator("#continue").waitFor();
+    assert.equal(await page.locator('meta[name="gridnote-version"]').getAttribute("content"), next);
+    assert.equal(await page.locator("#launcher-update").isVisible(), false);
   } finally { await context.close(); }
 }
 
@@ -73,11 +91,14 @@ async function installHosted(browser, installed) {
       if (!reply) return route.abort("failed");
       await route.fulfill({ headers: { "access-control-allow-origin": "*" }, ...reply });
     });
+    const startup = page.waitForRequest(api);
     await page.goto(process.env.GRIDNOTE_URL);
+    await startup;
     const installed = await page.locator('meta[name="gridnote-version"]').getAttribute("content");
     assert.match(installed, /^\d+\.\d+\.\d+$/);
     await page.click("#new");
-    assert.equal(requests, 0);
+    assert.equal(requests, 1);
+    assert.equal(await page.locator("#editor-update").isVisible(), false);
     const pop = page.locator("#popover");
     const stable = version => ({ json: { tag_name: "v" + version, draft: false, prerelease: false } });
     async function openCheck(response) {
@@ -96,8 +117,10 @@ async function installHosted(browser, installed) {
     const newer = (Number(installed.split(".")[0]) + 1) + ".10.0";
     await openCheck(stable(newer));
     await says("Gridnote " + newer + " is available.");
+    assert(await page.locator("#editor-update").isVisible());
     await openCheck(stable("0.0.0"));
     await says("Your build is newer");
+    assert.equal(await page.locator("#editor-update").isVisible(), false);
     await openCheck(null);
     await says("Couldn’t check");
     assert.match(await pop.textContent(), /Check your connection/);
