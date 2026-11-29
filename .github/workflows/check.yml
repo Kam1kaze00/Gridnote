@@ -30,6 +30,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: python scripts/prepare_web.py build/standalone
+      - run: cd Desktop && go test ./updater
       - run: python scripts/desktop.py build/standalone build/releases --os ${{ matrix.target }} --arch host
       - run: npm install --no-save --package-lock=false playwright@1.62.1
       - run: npx playwright install --with-deps ${{ matrix.engine }}

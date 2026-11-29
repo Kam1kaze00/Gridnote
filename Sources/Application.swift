@@ -19,8 +19,19 @@ final class GridnoteDelegate: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_ notification: Notification) {
     ready = true
     NSEvent.isMouseCoalescingEnabled = false
+    var resume: NotebookSession.UpdateResume?
+    if var session = try? storage.loadSession(), let marker = session.updateResume {
+      session.updateResume = nil
+      try? storage.saveSession(session)
+      if marker.build == Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+        resume = marker
+      }
+    }
     if let url = pendingFile { pendingFile = nil; start("open", url) }
-    else { showLauncher() }
+    else if let resume {
+      start("continue", nil)
+      if resume.fullscreen { notebook?.window?.toggleFullScreen(nil) }
+    } else { showLauncher() }
     NSApp.activate(ignoringOtherApps: true)
   }
 
@@ -72,7 +83,10 @@ final class GridnoteDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    notebook?.checkpoint() == false ? .terminateCancel : .terminateNow
+    if launcher == nil, let build = ReleaseUpdates.shared.installingBuild, let notebook {
+      return notebook.prepareForUpdate(build: build) ? .terminateNow : .terminateCancel
+    }
+    return notebook?.checkpoint() == false ? .terminateCancel : .terminateNow
   }
 
   static func installMenus(_ owner: NotebookWindow) {

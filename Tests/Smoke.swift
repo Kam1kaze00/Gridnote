@@ -365,14 +365,6 @@ import WebKit
     owner.window?.makeFirstResponder(canvas)
   }
   static func main() throws {
-    let stable = PublishedRelease(tag_name: "v1.10.0", draft: false, prerelease: false)
-    expect(stable.compare(to: "1.9.9") == .orderedDescending &&
-      stable.compare(to: "1.10") == .orderedSame && stable.compare(to: "2.0") == .orderedAscending,
-      "release checks compare all three numeric components")
-    expect(PublishedRelease(tag_name: "v1.11", draft: true, prerelease: false).compare(to: "1.10") == nil &&
-      PublishedRelease(tag_name: "v1.11", draft: false, prerelease: true).compare(to: "1.10") == nil &&
-      PublishedRelease(tag_name: "v1.11-rc1", draft: false, prerelease: false).compare(to: "1.10") == nil,
-      "only a valid stable public version is offered")
     _ = NSApplication.shared
     NSApp.setActivationPolicy(.regular)
     let qa = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)

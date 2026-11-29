@@ -4,10 +4,12 @@ setopt extendedglob
 cd "${0:A:h:h}"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
+python3 scripts/sparkle.py "$scratch/sparkle"
+sparkle=(-F "$scratch/sparkle" -Xlinker -rpath -Xlinker "$scratch/sparkle")
 cp Tests/fixtures/exercise.{png,pdf} "$scratch/"
-swiftc -swift-version 5 Sources/*.swift~Sources/main.swift Tests/Smoke.swift -o "$scratch/smoke"
+swiftc -swift-version 5 "${sparkle[@]}" Sources/*.swift~Sources/main.swift Tests/Smoke.swift -o "$scratch/smoke"
 GRIDNOTE_DEMO="$PWD/docs/examples/Series circuit.gridnote" "$scratch/smoke" "$scratch"
-swiftc -swift-version 5 Sources/*.swift~Sources/main.swift Tests/Crash.swift -o "$scratch/crash"
+swiftc -swift-version 5 "${sparkle[@]}" Sources/*.swift~Sources/main.swift Tests/Crash.swift -o "$scratch/crash"
 "$scratch/crash" edit "$scratch/crash-session" &
 writer=$!
 for attempt in {1..80}; do

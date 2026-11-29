@@ -14,6 +14,11 @@ struct ViewPosition: Codable, Equatable {
 }
 
 struct NotebookSession: Codable {
+  struct UpdateResume: Codable {
+    let build: String
+    let fullscreen: Bool
+  }
+  var updateResume: UpdateResume?
   var lastNotebook: URL?
   var positions: [String: ViewPosition] = [:]
 }

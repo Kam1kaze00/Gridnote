@@ -1,6 +1,62 @@
 const assert = require("node:assert/strict");
 const { chromium, firefox, webkit } = require("playwright");
 
+async function installHosted(browser, installed) {
+  const context = await browser.newContext({ serviceWorkers: "block", viewport: { width: 820, height: 920 } });
+  const page = await context.newPage();
+  const hosted = "https://kam1kaze00.github.io/Gridnote/";
+  const next = (Number(installed.split(".")[0]) + 1) + ".0.0";
+  let published = false;
+  await context.route(hosted + "**", async route => {
+    const path = route.request().url().slice(hosted.length);
+    const source = await context.request.get(new URL(path, process.env.GRIDNOTE_URL).href);
+    if (published && (path === "" || path === "index.html")) {
+      await route.fulfill({ contentType: "text/html", body: (await source.text()).replace(
+        'name="gridnote-version" content="' + installed + '"', 'name="gridnote-version" content="' + next + '"') });
+    } else await route.fulfill({ response: source });
+  });
+  await context.route("https://api.github.com/repos/Kam1kaze00/Gridnote/releases/latest", r =>
+    r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { tag_name: "v" + next, prerelease: false, draft: false } }));
+  try {
+    await page.goto(hosted);
+    await page.click("#new");
+    await page.keyboard.press("r");
+    const box = await page.locator("#sheet").boundingBox();
+    await page.mouse.click(box.x + 110, box.y + 100);
+    await page.fill("#editor", "Keep this lecture note");
+    await page.keyboard.press("Control+Enter");
+    await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+    const zoom = await page.locator("#zoom").textContent();
+    const y = await page.locator("#view").evaluate(el => { el.scrollTop = 555; return el.scrollTop; });
+    await page.click("#files");
+    await page.getByRole("button", { name: "Check for Updates…" }).click();
+    published = true;
+    await page.evaluate(() => {
+      const write = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        if (key === "gridnote-update-resume" && !window.permitResume) throw Error("Resume storage is full");
+        return write.call(this, key, value);
+      };
+    });
+    const update = page.getByRole("button", { name: "Update", exact: true });
+    await update.click();
+    await page.getByRole("status").filter({ hasText: "Update paused." }).waitFor();
+    assert.equal(await page.locator("#zoom").textContent(), zoom);
+    await page.evaluate(() => { window.permitResume = true; });
+    await Promise.all([page.waitForEvent("domcontentloaded"), update.click()]);
+    await page.locator("#sheet").waitFor();
+    assert.equal(await page.locator('meta[name="gridnote-version"]').getAttribute("content"), next);
+    assert.equal(await page.locator("#zoom").textContent(), zoom);
+    assert(Math.abs(await page.locator("#view").evaluate(el => el.scrollTop) - y) <= 2);
+    assert(await page.evaluate(async () => {
+      const s = await import("./store.mjs");
+      const record = await s.loadRecord(await s.loadState("last"));
+      return !sessionStorage.getItem("gridnote-update-resume") &&
+        record.book.objects.some(o => o.content.text?._0 === "Keep this lecture note");
+    }));
+  } finally { await context.close(); }
+}
+
 (async () => {
   const engine = process.env.ENGINE || "chromium";
   const browser = await { chromium, firefox, webkit }[engine].launch(
@@ -68,6 +124,7 @@ const { chromium, firefox, webkit } = require("playwright");
         document.getElementById(a.hash.slice(1))) && !!document.querySelector("#ipad-privacy") &&
         document.images[0].naturalWidth > 0 && document.documentElement.scrollWidth <= innerWidth));
     }
-    console.log("PASS", engine, "manual update states, retry, release links and responsive guide");
+    await installHosted(browser, installed);
+    console.log("PASS", engine, "manual checks, release links, responsive guide, save failure and update resume");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/Kam1kaze00/Gridnote/desktop/account"
+	"github.com/Kam1kaze00/Gridnote/desktop/updater"
 	"io"
 	"io/fs"
 	"log"
@@ -21,11 +22,15 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
 //go:embed site
 var assets embed.FS
+
+var buildVersion = "development"
+var updateKey string
 
 const address = "127.0.0.1:48765"
 const origin = "http://" + address
@@ -143,8 +148,24 @@ func detectedDevice(w http.ResponseWriter, r *http.Request) {
 
 func main() {
 	noOpen := flag.Bool("no-open", false, "serve the notebook without opening a browser")
+	printVersion := flag.Bool("print-version", false, "print the installed version")
+	finished := flag.String("finish-update", "", "wait for the previous local editor to close")
 	flag.Parse()
+	if *printVersion {
+		fmt.Println(buildVersion)
+		return
+	}
 	listener, err := net.Listen("tcp4", address)
+	if *finished != "" {
+		for i := 0; err != nil && i < 150; i++ {
+			time.Sleep(100 * time.Millisecond)
+			listener, err = net.Listen("tcp4", address)
+		}
+		if err != nil {
+			log.Fatal(err)
+		}
+		go updater.Finish(*finished)
+	}
 	if err != nil {
 		client := &http.Client{Timeout: time.Second}
 		response, getErr := client.Get(origin + "/_gridnote")
@@ -180,6 +201,43 @@ func main() {
 		}
 		mux.ServeHTTP(w, r)
 	}), ReadHeaderTimeout: 8 * time.Second}
+	var installing sync.Mutex
+	stopped := make(chan struct{})
+	mux.HandleFunc("/_gridnote-version", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		fmt.Fprint(w, buildVersion)
+	})
+	mux.HandleFunc("/_gridnote-update", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.Header.Get("Origin") != origin || r.Header.Get("X-Gridnote-Request") != "1" {
+			http.Error(w, "Open Gridnote on this device.", 403)
+			return
+		}
+		if !installing.TryLock() {
+			http.Error(w, "An update is already running.", 409)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+		defer cancel()
+		var request struct{ Version string }
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 256)).Decode(&request) != nil {
+			installing.Unlock()
+			http.Error(w, "Invalid version.", 400)
+			return
+		}
+		if request.Version == buildVersion {
+			installing.Unlock()
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if err := updater.Install(ctx, buildVersion, request.Version, updateKey); err != nil {
+			installing.Unlock()
+			http.Error(w, err.Error(), 409)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusAccepted)
+		go func() { defer close(stopped); server.Shutdown(context.Background()) }()
+	})
 	fmt.Println("Gridnote is open at", origin)
 	if !*noOpen {
 		if err := openEditor(); err != nil {
@@ -189,4 +247,5 @@ func main() {
 	if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
+	<-stopped
 }

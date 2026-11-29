@@ -24,7 +24,46 @@ export async function checkRelease(installed, signal) {
     order: current ? Math.sign(difference || 0) : null };
 }
 
-export function updatePanel(panel, { installed, bundledIPad, hosted, position }) {
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+export async function prepareEditorUpdate(version, portable, signal) {
+  if (portable) {
+    const response = await fetch("./_gridnote-update", { method: "POST", signal,
+      headers: { "Content-Type": "application/json", "X-Gridnote-Request": "1" },
+      body: JSON.stringify({ version }) });
+    if (!response.ok) throw Error((await response.text()).trim() || "Gridnote couldn’t install the update.");
+    // The new server takes over the same local address, keeping the browser library intact.
+    let ready = false;
+    for (let attempt = 0; attempt < 60; attempt++) {
+      if (signal.aborted) throw Error("Update canceled.");
+      try {
+        const result = await fetch("./_gridnote-version", { cache: "no-store", signal });
+        if (result.ok && (await result.text()) === version) { ready = true; break; }
+      } catch { if (signal.aborted) throw Error("Update canceled."); }
+      await pause(250);
+    }
+    if (!ready) throw Error("The updated desktop app hasn’t opened yet. Reopen Gridnote and try again.");
+  }
+  const registration = await navigator.serviceWorker?.getRegistration();
+  if (registration) await registration.update();
+  // A worker can finish downloading after update() resolves. Only reload once the
+  // index actually served to this tab contains the new editor.
+  const wanted = parts(version);
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (signal.aborted) throw Error("Update canceled.");
+    const response = await fetch("./index.html", { cache: "reload", signal });
+    if (response.ok) {
+      const index = new DOMParser().parseFromString(await response.text(), "text/html");
+      const available = parts(index.querySelector('meta[name="gridnote-version"]')?.content);
+      if (available && (available.map((n, i) => n - wanted[i]).find(n => n !== 0) ?? 0) >= 0) return;
+    }
+    if (!registration?.installing && !registration?.waiting && attempt > 5) break;
+    await pause(500);
+  }
+  throw Error("The new editor isn’t ready on this device yet. Keep writing and try again shortly.");
+}
+
+export function updatePanel(panel, { installed, bundledIPad, hosted, portable, checkpoint, restart, position }) {
   const status = document.createElement("p"), detail = document.createElement("small");
   status.setAttribute("role", "status");
   const link = document.createElement("a");
@@ -36,7 +75,10 @@ export function updatePanel(panel, { installed, bundledIPad, hosted, position })
   retry.textContent = "Try again";
   const actions = document.createElement("div");
   actions.className = "update-actions";
-  actions.append(retry, link);
+  const install = document.createElement("button");
+  install.textContent = "Update";
+  install.hidden = true;
+  actions.append(install, retry, link);
   panel.append(status, detail, actions);
   let request, closed = false;
   panel.addEventListener("panelclose", () => { closed = true; request?.abort(); }, { once: true });
@@ -46,7 +88,7 @@ export function updatePanel(panel, { installed, bundledIPad, hosted, position })
     const timer = setTimeout(() => controller.abort(), 12000);
     status.textContent = "Checking GitHub for updates…";
     detail.textContent = "Installed version: " + installed;
-    link.hidden = retry.hidden = true;
+    link.hidden = retry.hidden = install.hidden = true;
     try {
       const { version, url, order } = await checkRelease(installed, controller.signal);
       if (closed || controller.signal.aborted) return;
@@ -56,11 +98,35 @@ export function updatePanel(panel, { installed, bundledIPad, hosted, position })
       else if (order < 0) status.textContent = "Your build is newer than the latest public release, " + version + ".";
       else {
         status.textContent = "Gridnote " + version + " is available.";
-        detail.textContent += bundledIPad ? ". Update through the channel that supplied your iPad build."
-          : hosted ? ". Close and reopen Gridnote online to pick up the web update."
+        if (hosted || portable) {
+          detail.textContent += ". Update and return to the same place in your notebook.";
+          install.hidden = false;
+          install.onclick = async () => {
+            install.disabled = true;
+            const update = new AbortController();
+            request = update;
+            const timeout = setTimeout(() => update.abort(), 150000);
+            status.textContent = "Saving your notebook…";
+            try {
+              await checkpoint();
+              if (closed) return;
+              status.textContent = "Preparing update…";
+              await prepareEditorUpdate(version, portable, update.signal);
+              if (closed) return;
+              status.textContent = "Saving your place…";
+              await restart();
+            } catch (error) {
+              if (closed) return;
+              status.textContent = "Update paused.";
+              detail.textContent = update.signal.aborted ? "The update timed out. Try again when connected." : error.message;
+            } finally {
+              clearTimeout(timeout);
+              install.disabled = false;
+              if (!closed) position();
+            }
+          };
+        } else detail.textContent += bundledIPad ? ". Update through the channel that supplied your iPad build."
           : ". Open the release for downloads and changes.";
-        if (hosted && navigator.serviceWorker)
-          navigator.serviceWorker.getRegistration().then(reg => reg?.update()).catch(() => {});
       }
     } catch (error) {
       if (closed) return;

@@ -494,7 +494,7 @@ async function openBook(next, name, { state, storedRevision = null, recovered = 
     await previousPDF.destroy();
   });
 }
-const openStored = serializeNotebookSwitch(async (id) => {
+const openStored = serializeNotebookSwitch(async (id, resumeView) => {
   if (book?.id === id && $("welcome").hidden) return;
   const loaded = await loadRecord(id);
   if (!loaded) throw Error("The notebook is unavailable.");
@@ -502,7 +502,7 @@ const openStored = serializeNotebookSwitch(async (id) => {
   try {
     state = JSON.parse(localStorage.getItem("gridnote-view-" + id));
   } catch {}
-  state ??= await loadState("view-" + id);
+  state = resumeView ?? state ?? await loadState("view-" + id);
   await openBook(loaded.book, loaded.title, { state, storedRevision: loaded.storedRevision, recovered: loaded.recovered });
   if (loaded.recovered) {
     await flush();
@@ -2942,6 +2942,14 @@ async function fileMenu() {
       openPop(anchor, "updates", "Software updates", () => updatePanel(pop, {
         installed: document.querySelector('meta[name="gridnote-version"]').content,
         bundledIPad, hosted: location.origin === "https://kam1kaze00.github.io" && location.pathname.startsWith("/Gridnote/"),
+        portable: !bundledIPad && location.origin === "http://127.0.0.1:48765" && !/Macintosh/.test(navigator.userAgent),
+        checkpoint: async () => {
+          await notebookQueue;
+          if (pendingImageImports.size) await Promise.allSettled(pendingImageImports);
+          await flush();
+          if (book) await saveState("view-" + book.id, positionState());
+        },
+        restart: resumeAfterUpdate,
         position: () => positionPop(anchor),
       }));
     });
@@ -3558,10 +3566,33 @@ function imageMenu() {
       });
   });
 }
+async function resumeAfterUpdate() {
+  document.body.inert = true;
+  try {
+    await notebookQueue;
+    if (!book) throw Error("Open a notebook to save your place.");
+    if (pendingImageImports.size) await Promise.allSettled(pendingImageImports);
+    const id = book.id, view = positionState();
+    await finishOutgoingNotebook();
+    await saveState("view-" + id, view);
+    sessionStorage.setItem("gridnote-update-resume", JSON.stringify({ id, view }));
+    location.reload();
+  } catch (error) {
+    document.body.inert = false;
+    throw error;
+  }
+}
+
 run(async () => {
   const last = await lastNotebookInfo();
   lastNotebookID = last?.id;
   launcher.recent(last?.title, !!last);
+  const saved = sessionStorage.getItem("gridnote-update-resume");
+  if (saved) {
+    sessionStorage.removeItem("gridnote-update-resume");
+    const { id, view } = JSON.parse(saved);
+    await openStored(id, view);
+  }
 }).catch(() => {});
 function offlineStatus(message) {
   $("offline-status").textContent = message;

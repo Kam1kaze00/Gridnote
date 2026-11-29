@@ -28,3 +28,5 @@
 .start-actions button { flex: 1; }
 .start-card #offline-status:not(:empty) { display: block; margin-top: 9px; color: #aebeb8; font-size: 11.5px; }
 @media (pointer: coarse) { .start-card button { min-height: 44px; } }
+
+.start-card button { touch-action: manipulation; }

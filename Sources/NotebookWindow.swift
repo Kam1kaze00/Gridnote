@@ -678,6 +678,20 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     }
   }
 
+  func prepareForUpdate(build: String) -> Bool {
+    guard notebookURL != nil else { return true }
+    guard checkpoint(), let window else { return false }
+    session.updateResume = .init(build: build, fullscreen: window.styleMask.contains(.fullScreen))
+    hasSessionChanges = true
+    saveSession()
+    if let error = sessionSaveError {
+      session.updateResume = nil
+      alert("Couldn’t save your place for the update", error: error)
+      return false
+    }
+    return true
+  }
+
   private func updateStatus(_ override: String? = nil) {
     guard statusButton != nil, notebookURL != nil else { return }
     if let error = notebookSaveError ?? sessionSaveError {
