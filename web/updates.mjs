@@ -24,6 +24,25 @@ export async function checkRelease(installed, signal) {
     order: current ? Math.sign(difference || 0) : null };
 }
 
+// A manual check can join the startup request. Closing a panel only dismisses its UI.
+export function releaseLookup(installed, onResult) {
+  let pending;
+  return () => {
+    if (!pending) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+      pending = checkRelease(installed, controller.signal).then(release => {
+        onResult(release);
+        return release;
+      }).finally(() => {
+        clearTimeout(timer);
+        pending = null;
+      });
+    }
+    return pending;
+  };
+}
+
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export async function prepareEditorUpdate(version, portable, signal) {
@@ -63,7 +82,7 @@ export async function prepareEditorUpdate(version, portable, signal) {
   throw Error("The new editor isn’t ready on this device yet. Keep writing and try again shortly.");
 }
 
-export function updatePanel(panel, { installed, bundledIPad, hosted, portable, checkpoint, restart, position }) {
+export function updatePanel(panel, { installed, bundledIPad, hosted, portable, checkpoint, restart, position, lookup, offered }) {
   const status = document.createElement("p"), detail = document.createElement("small");
   status.setAttribute("role", "status");
   const link = document.createElement("a");
@@ -82,16 +101,13 @@ export function updatePanel(panel, { installed, bundledIPad, hosted, portable, c
   panel.append(status, detail, actions);
   let request, closed = false;
   panel.addEventListener("panelclose", () => { closed = true; request?.abort(); }, { once: true });
-  async function check() {
-    const controller = new AbortController();
-    request = controller;
-    const timer = setTimeout(() => controller.abort(), 12000);
+  async function check(offer) {
     status.textContent = "Checking GitHub for updates…";
     detail.textContent = "Installed version: " + installed;
     link.hidden = retry.hidden = install.hidden = true;
     try {
-      const { version, url, order } = await checkRelease(installed, controller.signal);
-      if (closed || controller.signal.aborted) return;
+      const { version, url, order } = await (offer || lookup());
+      if (closed) return;
       link.href = url;
       if (order === 0) status.textContent = "Gridnote is up to date.";
       else if (order === null) status.textContent = "The latest public release is " + version + ".";
@@ -125,23 +141,23 @@ export function updatePanel(panel, { installed, bundledIPad, hosted, portable, c
               if (!closed) position();
             }
           };
+          if (offer) install.click();
         } else detail.textContent += bundledIPad ? ". Update through the channel that supplied your iPad build."
           : ". Open the release for downloads and changes.";
       }
     } catch (error) {
       if (closed) return;
       status.textContent = "Couldn’t check for updates.";
-      detail.textContent = error.name === "TypeError" || controller.signal.aborted
+      detail.textContent = error.name === "TypeError" || error.name === "AbortError"
         ? "Check your connection and try again." : error.message;
       retry.hidden = false;
     } finally {
-      clearTimeout(timer);
       if (!closed) {
         link.hidden = false;
         position();
       }
     }
   }
-  retry.onclick = check;
-  check();
+  retry.onclick = () => check();
+  check(offered);
 }

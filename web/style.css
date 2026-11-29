@@ -920,3 +920,9 @@ header { border-bottom: 1px solid #30383d; gap: 6px; }
 
 .update-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .update-actions a { color: #96dfd1; padding-block: 6px; }
+
+header .document svg { display: none; }
+@media (max-width: 410px) {
+  header #preview span, header #export span { display: none; }
+  header #preview svg, header #export svg { display: block; width: 18px; height: 18px; margin: auto; }
+}

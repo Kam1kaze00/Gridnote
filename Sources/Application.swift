@@ -33,6 +33,11 @@ final class GridnoteDelegate: NSObject, NSApplicationDelegate {
       if resume.fullscreen { notebook?.window?.toggleFullScreen(nil) }
     } else { showLauncher() }
     NSApp.activate(ignoringOtherApps: true)
+    ReleaseUpdates.shared.availabilityChanged = { [weak self] available in
+      self?.notebook?.setUpdateAvailable(available)
+      self?.launcher?.setUpdateAvailable(available)
+    }
+    ReleaseUpdates.shared.checkAtLaunch()
   }
 
   private func showLauncher() {

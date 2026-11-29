@@ -55,6 +55,15 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
   private var paperButton: ChromeButton!
   private var undoButton: ChromeButton!
   private var redoButton: ChromeButton!
+  private lazy var updateButton: ChromeButton = {
+    let manager = ReleaseUpdates.shared
+    let button = ChromeButton("Update", style: .outlined, target: manager, action: #selector(manager.check(_:)))
+    button.toolTip = "Install the available Gridnote update"
+    button.textColor = appAccent
+    button.isHidden = !manager.updateAvailable
+    return button
+  }()
+  func setUpdateAvailable(_ available: Bool) { updateButton.isHidden = !available }
   private var statusButton: ChromeButton!
   private var previewButton: ChromeButton!
   private var exportButton: ChromeButton!
@@ -192,7 +201,7 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
       "Solve", symbol: "function", style: .outlined, target: self, action: #selector(scanPage(_:)))
     canvas.onStudyPick = { [weak self] problem in self?.studyPanel(problem, "") }
     let actions = chromeStack(
-      [statusButton, solveButton, previewButton, exportButton], spacing: 8)
+      [updateButton, statusButton, solveButton, previewButton, exportButton], spacing: 8)
     for view in [previewButton!, exportButton!] {
       view.setContentCompressionResistancePriority(.required, for: .horizontal)
     }

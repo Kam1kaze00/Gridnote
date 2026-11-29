@@ -30,3 +30,13 @@
 @media (pointer: coarse) { .start-card button { min-height: 44px; } }
 
 .start-card button { touch-action: manipulation; }
+
+.start-card .update-badge, header .update-badge {
+  flex: none; min-height: 28px; padding: 3px 9px; border-radius: 6px;
+  border: 1px solid #4d706a; background: #273733; color: #a7e5d4; font: 600 12px/1.2 system-ui;
+}
+.start-card .identity { position: relative; }
+.start-card .update-badge { position: absolute; inset-inline-end: 0; top: 50%; transform: translateY(-50%); }
+@media (pointer: coarse) {
+  .start-card .update-badge, header .update-badge { min-height: 44px; }
+}

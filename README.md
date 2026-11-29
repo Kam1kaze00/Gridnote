@@ -17,7 +17,7 @@ Paste an exercise, work through it with a pen, and share the finished pages as a
 
 The launcher offers **Continue notebook**, **New notebook** and **Open file**. The first time you use Gridnote, choose New or open an existing notebook or PDF. On a tablet, wait for **Ready offline** before disconnecting.
 
-To check your version, choose **Gridnote → Check for Updates…** on Mac. In the web, tablet and portable desktop apps, open the notebook menu at the upper left and choose **Check for Updates…**. When a new version is available, install it there and return to your open notebook at the same page and zoom. Bundled iPad builds update through their distribution channel. [Update instructions](https://kam1kaze00.github.io/Gridnote/guide.html#updates)
+Gridnote quietly checks for a newer release when it opens. A small **Update** button appears in the launcher and notebook when one is available. Choose it when you’re ready. To check manually, choose **Gridnote → Check for Updates…** on Mac. In the web, tablet and portable desktop apps, open the notebook menu at the upper left and choose **Check for Updates…**. When a new version is available, install it there and return to your open notebook at the same page and zoom. Bundled iPad builds update through their distribution channel. [Update instructions](https://kam1kaze00.github.io/Gridnote/guide.html#updates)
 
 ![Gridnote launcher with Continue notebook, New notebook and Open file](docs/images/launcher.png)
 
