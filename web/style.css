@@ -623,7 +623,8 @@ footer #selection {
   #toolset button .glyph {
     display: inline;
   }
-  #toolset .tool-name {
+  #toolset .tool-name,
+  #toolset kbd {
     display: none;
   }
   #toolset button {

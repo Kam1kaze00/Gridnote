@@ -9,6 +9,11 @@ const waitForStoredValue = require("./wait-for-storage.cjs");
   const browser = await { chromium, firefox, webkit }[engine].launch(
     engine === "chromium" && process.env.BROWSER_BIN ? {executablePath: process.env.BROWSER_BIN} : {});
   try {
+    const compact = await browser.newPage({viewport: {width: 900, height: 700}});
+    await compact.goto(process.env.GRIDNOTE_URL);
+    await compact.click("#new");
+    assert(await compact.locator("#tool-brush kbd").isHidden(), "compact desktop toolbar leaves each icon its own hit area");
+    await compact.close();
     const page = await browser.newPage({viewport: {width: 820, height: 1000}, hasTouch: true});
     await page.goto(process.env.GRIDNOTE_URL);
     const demo = JSON.parse(fs.readFileSync(path.join(__dirname, "../docs/examples/Series circuit.gridnote")));
