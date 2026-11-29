@@ -4,6 +4,7 @@ import base64
 import hashlib
 import io
 import json
+import plistlib
 import shutil
 import sys
 import tarfile
@@ -15,7 +16,7 @@ root = Path(__file__).resolve().parents[1]
 source_files = """
     ink-materials.mjs writer-grain.mjs image-size.mjs app.mjs blocks.mjs camera.mjs devices.mjs engine.mjs eraser.mjs
     guide.html index.html launcher.html launcher.css launcher.js manifest.webmanifest pages.mjs render.mjs
-    solver.js store.mjs study-geometry.mjs study.mjs style.css
+    solver.js store.mjs study-geometry.mjs study.mjs style.css updates.mjs
 """.split()
 source_files += [p.relative_to(root / "web").as_posix() for p in sorted((root / "web/assets").glob("*")) if p.is_file() and not p.name.startswith(".")]
 packages = {
@@ -32,6 +33,11 @@ def build(destination, cache):
         target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(root / 'web' / name, target)
+    # Stamp the running document, so an already-open tab reports its own build.
+    version = plistlib.loads((root / 'scripts/Info.plist').read_bytes())['CFBundleShortVersionString']
+    index = destination / 'index.html'
+    index.write_text(index.read_text().replace('name="gridnote-version" content="development"',
+                                               f'name="gridnote-version" content="{version}"'))
     vendor = destination / 'vendor'
     vendor.mkdir()
     cache.mkdir(exist_ok=True)

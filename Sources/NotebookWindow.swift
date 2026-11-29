@@ -1022,11 +1022,6 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     settingsPopover = popover
   }
 
-  @objc func quickGuide(_ sender: Any?) {
-    if let url = Bundle.main.url(forResource: "guide", withExtension: "html") {
-      NSWorkspace.shared.open(url)
-    }
-  }
   @objc func markerTool(_ sender: Any?) { activate(.marker, sender: nil) }
   @objc func shapesTool(_ sender: Any?) { activate(.shapes, sender: nil) }
   @objc func tableTool(_ sender: Any?) { activate(.table, sender: nil) }
@@ -1245,8 +1240,7 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
 
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
     switch item.action {
-    case #selector(newNotebook(_:)), #selector(openAny(_:)), #selector(notebookLauncher(_:)), #selector(wacomSetup(_:)),
-      #selector(quickGuide(_:)):
+    case #selector(newNotebook(_:)), #selector(openAny(_:)), #selector(notebookLauncher(_:)), #selector(wacomSetup(_:)):
       return true
     case #selector(deletePage(_:)): return notebookURL != nil && page < canvas.notebook.usedPages
     case #selector(undoEdit(_:)): return editingHistory.canUndo

@@ -1,4 +1,5 @@
 import { imageSize, initialImageSize } from "./image-size.mjs";
+import { updatePanel } from "./updates.mjs";
 import { pageSidebar } from "./pages.mjs";
 import { arrangedPages, sourceIndex } from "./engine.mjs";
 import { erasePart } from "./eraser.mjs";
@@ -2936,6 +2937,14 @@ async function fileMenu() {
         "noopener",
       ),
     );
+    menuAction("Check for Updates…", () => {
+      const anchor = $("files");
+      openPop(anchor, "updates", "Software updates", () => updatePanel(pop, {
+        installed: document.querySelector('meta[name="gridnote-version"]').content,
+        bundledIPad, hosted: location.origin === "https://kam1kaze00.github.io" && location.pathname.startsWith("/Gridnote/"),
+        position: () => positionPop(anchor),
+      }));
+    });
     if (book) {
       menuAction("Rename notebook…", () => {
         openPop($("files"), "rename", "Notebook name", () => {

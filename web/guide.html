@@ -1,141 +1,97 @@
 <!doctype html>
 <html lang="en">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width,initial-scale=1"
-  />
-  <title>Gridnote Guide</title
-  ><style>
-    :root {
-      color-scheme: light dark;
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gridnote Guide</title>
+  <style>
+    :root { color-scheme: light dark; --ink: #203031; --muted: #465959; --line: #b6c6c3; --link: #13695c; --paper: #fafaf6; }
+    @media (prefers-color-scheme: dark) {
+      :root { --ink: #e9f1ee; --muted: #b6c7c5; --line: #485856; --link: #89d8c6; --paper: #1a2225; }
     }
-    body {
-      margin: 40px auto;
-      max-width: 41rem;
-      padding: 0 22px;
-      font: 16px/1.55 system-ui;
-    }
-    h1 {
-      letter-spacing: -0.04em;
-      font-size: 2.2rem;
-    }
-    h2 {
-      font-size: 1.15rem;
-      margin: 1.6em 0 0.4em;
-    }
-    p {
-      margin: 0.45em 0;
-    }
-    kbd {
-      font: inherit;
-      font-weight: 650;
-    }
-    footer {
-      margin-top: 2.5rem;
-      border-top: 1px solid #8886;
-      padding: 1rem 0;
-      font-size: 0.88em;
-    }
+    * { box-sizing: border-box; }
+    html { background: var(--paper); }
+    body { max-width: 45rem; margin: 0 auto; padding: clamp(1rem, 4vw, 3rem); color: var(--ink); font: 1rem/1.55 system-ui, sans-serif; }
+    header { display: flex; gap: .65rem; align-items: center; margin-bottom: 1rem; }
+    header img { width: 2.3rem; height: 2.3rem; }
+    h1 { margin: 0; font-size: clamp(1.65rem, 5vw, 2.3rem); letter-spacing: -.035em; line-height: 1.2; }
+    h2 { margin: 2.1rem 0 .65rem; font-size: 1.35rem; line-height: 1.25; }
+    p, ul, ol, dl { margin: .5rem 0; }
+    ul, ol { padding-left: 1.4rem; }
+    li + li { margin-top: .35rem; }
+    a { color: var(--link); text-underline-offset: .15em; }
+    a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+    nav { display: flex; flex-wrap: wrap; gap: .25rem 1.1rem; border-block: 1px solid var(--line); padding: .65rem 0; margin: 1.1rem 0; }
+    nav a { padding: .25rem 0; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: .35rem .8rem; }
+    dt { font-weight: 650; }
+    dd { margin: 0; }
+    kbd { font: 600 .9em ui-monospace, monospace; }
+    footer { border-top: 1px solid var(--line); margin-top: 2rem; padding-top: .8rem; color: var(--muted); font-size: .9rem; }
+    @media print { nav, footer { display: none; } h2 { break-after: avoid; } body { max-width: none; } }
   </style>
+</head>
+<body>
+  <header><img src="./assets/icon-192.png" width="37" height="37" alt=""><h1>Gridnote Guide</h1></header>
   <main>
-    <h1>Gridnote Guide</h1>
-    <p>
-      Open a notebook or PDF, or choose New Notebook for fresh paper. Gridnote
-      remembers where you stopped.
-    </p>
-    <h2>Writing and navigation</h2>
-    <p>
-      <kbd>Q</kbd> Writer · <kbd>W</kbd> Selector · <kbd>E</kbd> Eraser ·
-      <kbd>R</kbd> Text. Tap a tool for its options. Pen lays down a lighter ballpoint line with a light touch and darkens as you press. Choose Width for the size of the tip and Ink flow for a lighter or darker Pen stroke. The preview and your next stroke use the new settings. Fountain gives broad and fine strokes as you change direction. Choose Brush, then Inked for a smooth, full downstroke and fine tip, or Dry for broken bristle marks on quick strokes. Gridnote remembers your choice. Pencil leaves a light paper grain and darkens as you shade over a mark. Fineliner keeps an even width through corners and dots.
-      Each tip remembers its width. Soft pressure reaches thicker lines with less force. Firm gives you more room for light strokes. Turn off pressure for a steady line at the selected width. With a mouse or finger, Brush uses stroke speed to vary its width.
-    </p>
-    <p>
-      On a two-switch tablet, tap the upper switch, erase, then lift to return
-      to Writer. Hold the lower switch and move vertically to scroll. On
-      touchscreens, pinch to zoom. Writing controls include finger writing and
-      scroll speed where supported. In the web and tablet editor, press Tab to reach the writing tools,
-      use the arrow keys to find a tool, then press Enter to choose it.
-    </p>
-    <p>Choose <b>Shapes → X–Y axes</b> and drag between opposite corners of your graph. The axes meet in the center, with equal tick spacing in both directions. Selector moves or resizes them together.</p>
-    <p>
-      Regular erases part of a stroke. Stroke removes a whole mark. Rectangle
-      and Lasso erase groups of strokes. Undo restores an erasing gesture.
-    </p>
-    <h2>Organizing a page</h2>
-    <p>
-      Paste a screenshot or use Add image. On a phone or tablet, choose Take
-      photo and crop it. Selector moves objects and snaps them to nearby edges.
-      Drag a selection corner to resize. Tap text or a cell with Selector to edit it. Tap the paper
-      control to change the ruling or tint.
-    </p>
-    <h2>Text and tables</h2>
-    <p>In Table, choose the number of columns and rows on the grid to insert a table.
-      You can also enter exact dimensions or drag its footprint on the page.
-      Table options change the alignment, color, size and emphasis across the table.
-      Open Text while editing a cell or note to format it individually.
-      On touchscreens use the arrows to move between cells and Done to finish typing. Tab and Shift+Tab also move between cells.</p>
-    <h2>Working through an exercise</h2>
-    <p>
-      Choose Solve. A single exercise opens immediately. If the page has several, tap a highlighted item. Compare the reading with its
-      image and edit unclear symbols. Try <b>5x + 4 = 3</b>, <b>5 · 4</b> or
-      <b>72 km/h to m/s</b>. For general word problems, diagrams and longer code,
-      choose Ask AI in a desktop app. On first use, approve Gridnote in your browser.
-      Gridnote sends the displayed exercise and crop using your ChatGPT plan and shows the answer here.
-      Use Account to manage usage or disconnect. Copy puts the exercise on your clipboard.
-    </p>
-    <h2>Managing pages</h2>
-    <p>
-      Open Pages in the lower left to jump to a thumbnail. Select a page and use
-      the plus, move or delete buttons. Undo restores the full page and its
-      annotations. Tap <b>Clear Writing</b> beside the paper control to remove Writer
-      strokes from the current page. Typed notes, highlights, shapes, images, tables and code
-      blocks stay in place. Undo restores the handwriting. To remove typed notes on one page
-      or all pages, use <b>Remove Typed Text</b> in the notebook menu (Edit on Mac).
-    </p>
-    <h2>Paper</h2>
-    <p>Open the paper control to choose grid, ruled, dotted or whiteboard paper and a color. Apply the change to this page or use it as the notebook default. Your PDF uses the same paper.</p>
-    <p>Choose <b>Insert Space</b> beside Table and drag down between lines. Handwriting, text, images and tables fully below the guide move together, including work on later pages. Lift to write in the gap. Undo reverses the whole move. Imported PDF backgrounds stay anchored.</p>
-    <p>New photos and screenshots start at their natural size up to 15 cm wide and 10 cm tall. They shrink further to fit the visible writing area. The original pixels are retained for zooming and PDF export. To use more of the page, choose <b>Selection → Fit Image to Page</b>. Drag a corner to see millimetres and matching widths or heights when alignment guides are on. Undo restores the previous size.</p>
-    <h2>Saving and sharing</h2>
-    <p>
-      A saved indicator reports local writes. The notebook menu can save an
-      editable .gridnote copy. Preview PDF shows exactly which A4 pages will
-      export. Use Share for the system share sheet or save the PDF and attach it
-      yourself.
-    </p>
-    <h2>Taking a tablet to class</h2>
-    <p>
-      The iPad app is ready offline on first launch. Use Share or save PDF to send
-      a copy or save it to Files. To install the web version on iPad or iPhone,
-      open Gridnote in Safari, choose Share → Add to Home
-      Screen and enable Open as Web App if shown. On Android, choose Install
-      in the Chrome menu. Open Gridnote from its icon while online. When the
-      launcher or notebook menu says <b>Ready offline</b>, you can disconnect.
-      Use the same icon to return to your local notebooks.
-    </p>
-    <p>
-      Download an editable copy before clearing browser storage, switching
-      browsers or moving to a new device. To report a problem, include your
-      device, operating system, Gridnote version and the steps to reproduce it.
-      <a href="https://github.com/Kam1kaze00/Gridnote/issues">Gridnote issues</a>
-    </p>
-    <h2>Restoring settings</h2>
-    <p>
-      Restore tool defaults resets the current tool. Restore all settings in
-      Writing controls resets tool preferences, the palette and device
-      adjustments. Your pages, files and position are stored separately.
-    </p>
+    <p>Choose <strong>Continue notebook</strong> to return to your page and zoom. Choose <strong>New notebook</strong> for blank paper or <strong>Open file</strong> for an editable notebook or PDF.</p>
+    <nav aria-label="Guide topics">
+      <a href="#exercise">First exercise</a><a href="#writing">Writing</a><a href="#editing">Editing</a>
+      <a href="#pages">Pages</a><a href="#solve">Solve</a><a href="#saving">Save &amp; share</a><a href="#updates">Updates</a>
+    </nav>
+    <h2 id="exercise">Work through your first exercise</h2>
+    <ol>
+      <li>Paste a screenshot with <kbd>⌘V</kbd> on Mac or <kbd>Ctrl+V</kbd> on Windows and Linux. On a tablet, open <strong>Add image → Take photo</strong>, frame the exercise with the rear camera, drag the crop corners and choose <strong>Insert crop</strong>.</li>
+      <li>Choose <strong>Writer</strong> and work below the exercise. To fit another step between two lines, choose <strong>Insert Space</strong> beside Table and drag down from the gap. Lift to return to Writer. Whole objects below the guide move together, including those on later pages. PDF backgrounds stay anchored. Undo reverses the move.</li>
+      <li>Choose <strong>Preview PDF</strong> to check the A4 page breaks, then export or share your work.</li>
+    </ol>
+
+    <h2 id="writing">Write, erase and scroll</h2>
+    <p>Press <kbd>Q</kbd> for Writer, <kbd>W</kbd> for Selector, <kbd>E</kbd> for Eraser and <kbd>R</kbd> for Text. These letters type normally in text boxes. Tap a tool to open its options. In the web and tablet editor, Tab reaches the writing toolbar, arrow keys move between tools and Enter chooses one.</p>
+    <dl>
+      <dt>Pen</dt><dd>A ballpoint line that darkens under pressure. Adjust Ink flow for a lighter or darker mark.</dd>
+      <dt>Fineliner</dt><dd>An even line for small symbols, circuit diagrams and annotations.</dd>
+      <dt>Fountain</dt><dd>The nib makes broad and fine lines as your writing direction changes.</dd>
+      <dt>Brush</dt><dd>Choose Inked for solid downstrokes or Dry for broken bristle marks on quick strokes.</dd>
+      <dt>Pencil</dt><dd>Light grain for sketching. Shade over a mark to darken it.</dd>
+    </dl>
+    <p>Each tip remembers its width. Adjust smoothing and, on a pressure-sensitive device, turn the pressure curve on or off. Soft reaches a thicker stroke with a lighter touch. Firm gives more control over light strokes. With a mouse or finger, Brush uses stroke speed to vary the line. Highlighter has its own width, color and opacity.</p>
+    <p><strong>Two-button pen.</strong> Tap the upper switch once, erase, then lift the tip to return to Writer. Hold the lower switch and move vertically to scroll. Adjust pen scroll speed in Options. On a touchscreen, use two fingers to pan or pinch to zoom. <strong>Fit Width</strong> returns the paper to the writing area in one step.</p>
+    <p><strong>Eraser modes.</strong> Regular removes the part you touch. Stroke removes the whole mark. Rectangle and Lasso erase ink in a region.</p>
+
+    <h2 id="editing">Select, resize and type</h2>
+    <p>Use Selector to tap one object, drag a rectangle or draw a lasso. Drag the selection to move it or a corner to resize it. Alignment guides show matching edges when moving and matching dimensions when resizing. Use the selection actions to copy or delete.</p>
+    <p>Screenshots and photos keep their proportions. New images start at their natural size up to 15 cm wide and 10 cm tall and shrink further if needed to fit the writing area. The original pixels stay available for zoom and export. Select an image and choose <strong>Fit Image to Page</strong> to enlarge it.</p>
+    <p>Tap a text block or table cell with Selector to edit it. In Table options, choose rows and columns on the visual grid, enter exact counts or drag a table on the paper. Choose whether it has a header. Table options format the whole table. Text options format the active cell or text block. Use <kbd>Tab</kbd> and <kbd>Shift+Tab</kbd> to move between cells. On touchscreens, use the cell arrows and choose Done to finish typing.</p>
+    <p>For code, enable <strong>Insert code block</strong> in Text options. Select the block to toggle syntax colors. For a graph, choose <strong>Shapes → X–Y axes</strong> and drag between opposite corners.</p>
+
+    <h2 id="pages">Paper, pages and cleanup</h2>
+    <p>Use the paper control at the bottom to choose grid, ruled, dotted or whiteboard paper and a tint. Apply it to the current page or the notebook default. Scroll down for more space. Each thin boundary marks the end of an A4 page.</p>
+    <p>Press the page number at the lower left to open thumbnails. Tap a page to go there. Use the plus to insert a page after it, the arrows to move it or the delete button to remove it. If ink crosses a page break, moving or deleting a page keeps the visible ink on the surviving sheet.</p>
+    <ul>
+      <li><strong>Clear Writing</strong> removes Writer strokes on this page. Typed notes, highlights, shapes, tables, code and images stay in place.</li>
+      <li><strong>Remove Typed Text</strong> removes ordinary typed notes on this page or all pages. Find it in Edit on Mac or the notebook menu on other devices.</li>
+      <li>Use <strong>Undo</strong> and <strong>Redo</strong> in the bottom bar. <kbd>⌘Z</kbd> on Mac or <kbd>Ctrl+Z</kbd> on Windows and Linux restores a cleared or deleted page.</li>
+    </ul>
+
+    <h2 id="solve">Check an answer with Solve</h2>
+    <p>Choose <strong>Solve</strong> on the exercise page. A single supported exercise opens directly. When several are found, choose a highlighted item. Gridnote can read typed equations, handwriting, photos, PDF content, table cells and code. Compare recognized text with the original and correct it before solving.</p>
+    <p>Try <b>5x + 4 = 3</b>, <b>5 · 4</b> or <b>72 km/h to m/s</b> offline. For a longer question or code snippet in the desktop apps, choose <strong>Ask AI</strong>. Approve Gridnote in your browser on first use. The displayed exercise and available crop are sent using your ChatGPT account, and the answer appears in the same panel. Use Account to manage usage or disconnect. <strong>Copy</strong> puts the exercise on your clipboard.</p>
+
+    <h2 id="saving">Save, recover and share</h2>
+    <p>Gridnote autosaves locally while you work. After an unexpected quit, choose <strong>Continue notebook</strong> to reopen your most recent saved work. Gridnote can use its local recovery copy if the main save is damaged. Check the save indicator before closing. If saving fails, use the editable backup command. Keep an editable backup with <strong>File → Save Notebook As…</strong> on Mac or <strong>Notebook menu → Download editable notebook</strong> in the web and tablet editor. Use <strong>Open file</strong> to resume that copy on another device.</p>
+    <p>Preview and export use the same A4 page breaks through the last used page. Open an existing PDF to annotate it, then export a separate copy. In PDF preview, use Share where available to send the finished PDF through a supported app or save it to Files.</p>
+    <p>The bundled iPad app works offline on first launch. To install the web app, open Gridnote in Safari and choose <b>Share → Add to Home Screen</b>, or use Chrome’s install option on Android. Open it online and wait for <strong>Ready offline</strong> before class. Return through the same browser or installed icon to reach your saved notebooks. Export an editable backup before clearing browser storage.</p>
+
+    <h2 id="updates">Check for updates</h2>
+    <p><strong>Mac app.</strong> Choose <strong>Gridnote → Check for Updates…</strong> in the macOS menu bar. This works from the launcher and the open notebook. <strong>Web, tablet and portable desktop apps.</strong> Open a notebook, select its name at the upper left, then choose <strong>Check for Updates…</strong>.</p>
+    <p>The check compares your running version with the latest public GitHub release. If a newer version is available, <strong>View Release</strong> opens its notes and desktop downloads. For the installed web app, close and reopen it online to load the published update. For a bundled iPad build, update through the channel that supplied it. You can keep writing while offline and check again later.</p>
+    <p>To reset a tool, open its options and choose Restore tool defaults. Restore all settings in Options also resets the palette and device adjustments. To report a problem, include the version shown by the update check, your device and the steps that led to it. <a href="https://github.com/Kam1kaze00/Gridnote/issues">Report an issue</a>.</p>
+
     <h2 id="ipad-privacy">Gridnote for iPad privacy policy</h2>
-    <p>The iPad app stores notebooks, camera photos, imported files and writing settings on your device.
-      Handwriting, image recognition and PDF export run there. Gridnote has no account,
-      advertising or analytics and does not collect or track your data.</p>
-    <p>The camera is used when you choose to photograph an exercise. Saving to Files or
-      sharing sends a copy to the location or app you choose. Its storage and privacy settings
-      then apply. You can remove the app and its local notebooks from iPad Settings.
-      Copies you have exported can be deleted from the destination you chose.
-      For privacy questions, visit <a href="https://github.com/Kam1kaze00/Gridnote/issues">Gridnote support</a>.</p>
-    <footer>
-      Gridnote · An open-source notebook for students · MIT License
-    </footer>
+    <p>The iPad app stores notebooks, camera photos, imported files and writing settings on your device. Handwriting, image recognition and PDF export run there. Gridnote has no account, advertising or analytics and does not collect or track your data.</p>
+    <p>The camera opens when you choose to photograph an exercise. A manual update check contacts GitHub for public release information. Notebook content stays on your device during the check. Saving to Files or sharing sends a copy to the location or app you choose. You can delete the app and its local notebooks in iPad Settings and remove exported copies from their destinations. <a href="https://github.com/Kam1kaze00/Gridnote/issues">Gridnote support</a>.</p>
   </main>
+  <footer>Gridnote · Open-source notebook for students · MIT License</footer>
+</body>
 </html>

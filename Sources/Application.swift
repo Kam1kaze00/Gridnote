@@ -1,5 +1,13 @@
 import AppKit
 
+extension NSApplication {
+  @objc func quickGuide(_ sender: Any?) {
+    if let url = Bundle.main.url(forResource: "guide", withExtension: "html") {
+      NSWorkspace.shared.open(url)
+    }
+  }
+}
+
 final class GridnoteDelegate: NSObject, NSApplicationDelegate {
   private let storage = NotebookStorage()
   private let preferences = PenPreferences()
@@ -87,6 +95,7 @@ final class GridnoteDelegate: NSObject, NSApplicationDelegate {
     }
     let app = submenu("Gridnote")
     add(app, "About Gridnote", #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
+    ReleaseUpdates.shared.addCommand(to: app)
     add(app, "Options…", #selector(owner.openOptions(_:)), ",", target: owner)
     app.addItem(.separator())
     add(app, "Hide Gridnote", #selector(NSApplication.hide(_:)), "h")
@@ -164,7 +173,7 @@ final class GridnoteDelegate: NSObject, NSApplicationDelegate {
     add(window, "Bring All to Front", #selector(NSApplication.arrangeInFront(_:)))
     NSApp.windowsMenu = window
     let help = submenu("Help")
-    add(help, "Gridnote Guide", #selector(owner.quickGuide(_:)), target: owner)
+    add(help, "Gridnote Guide", #selector(NSApplication.quickGuide(_:)), target: NSApp)
     add(help, "Writing Device Controls", #selector(owner.wacomSetup(_:)), target: owner)
     NSApp.helpMenu = help
     NSApp.mainMenu = menu
