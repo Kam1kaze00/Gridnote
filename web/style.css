@@ -734,6 +734,8 @@ footer #selection {
   gap: 3px;
 }
 .page-actions button {
+  display: grid;
+  place-items: center;
   min-width: 0;
   padding: 0;
 }

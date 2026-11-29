@@ -152,6 +152,7 @@ final class PaperRenderer {
       }
       context.saveGState()
       defer { context.restoreGState() }
+      if object.layoutFrame != nil { context.clip(to: object.frame) }
       if object.instrument == "marker" {
         context.setAlpha(object.opacity ?? 0.38)
         context.setBlendMode(.multiply)
@@ -305,7 +306,7 @@ final class PaperRenderer {
     for object in notebook.objects {
       let first = max(0, min(pages.count - 1, Int(floor(object.frame.minY / paperSize.height))))
       let last = max(
-        first, min(pages.count - 1, Int(ceil(object.frame.maxY / paperSize.height)) - 1))
+        first, min(pages.count - 1, pagesThrough(object.frame.maxY) - 1))
       for page in first...last { pages[page].append(object) }
     }
     for (index, objects) in pages.enumerated() {

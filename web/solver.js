@@ -28,7 +28,7 @@
     const clean = normalized(source).trim();
     if (!clean || clean.length > 480) throw Error("Unsupported length.");
     const tokens = clean.match(
-      /(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[a-zA-Z]+|[()+*/^\-]|\S/g,
+      /(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[a-zA-Z]+|[()+*/^-]|\S/g,
     );
     if (!tokens || tokens.length > 160) throw Error("Expression too long.");
     let i = 0;
@@ -268,14 +268,14 @@
       const statement = text
         .trim()
         .match(
-          /^(?:print|console\.log|System\.out\.println|puts)\s*\(\s*([0-9\s()+*\-]+)\s*\)\s*;?$/,
+          /^(?:print|console\.log|System\.out\.println|puts)\s*\(\s*([0-9\s()+*-]+)\s*\)\s*;?$/,
         );
       if (statement) {
         const m = math(statement[1]);
         if (
           m &&
           Number.isSafeInteger(Number(m.answer)) &&
-          /^[\d\s()+*\-]{1,64}$/.test(statement[1]) &&
+          /^[\d\s()+*-]{1,64}$/.test(statement[1]) &&
           !statement[1].match(/\d{7,}/)
         )
           return {
@@ -287,7 +287,7 @@
       const ret = text
         .trim()
         .match(
-          /^return\s+([A-Za-z_]\w*)\s*([+*\-])\s*([A-Za-z_]\w*|\d+(?:\.\d+)?)\s*;?$/,
+          /^return\s+([A-Za-z_]\w*)\s*([+*-])\s*([A-Za-z_]\w*|\d+(?:\.\d+)?)\s*;?$/,
         );
       if (ret) {
         const [, a, op, b] = ret;
@@ -323,7 +323,7 @@
       const declaration = text
         .trim()
         .match(
-          /^(?:(?:const|let|var|int|double|float|long|final)\s+)?([A-Za-z_]\w*)\s*(?::=|=)\s*(-?\d{1,6}(?:\s*[+*\-]\s*\d{1,6})?)\s*;?$/,
+          /^(?:(?:const|let|var|int|double|float|long|final)\s+)?([A-Za-z_]\w*)\s*(?::=|=)\s*(-?\d{1,6}(?:\s*[+*-]\s*\d{1,6})?)\s*;?$/,
         );
       if (declaration) {
         const [, name, rhs] = declaration,

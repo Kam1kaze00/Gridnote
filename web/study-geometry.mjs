@@ -1,17 +1,4 @@
-import { W, H, bounds, corners, overlaps, kind } from "./engine.mjs";
-export function intersection(a, b) {
-  const [[x, y], [w, h]] = a,
-    [[u, v], [p, q]] = b,
-    ox = Math.max(x, u),
-    oy = Math.max(y, v);
-  return [
-    [ox, oy],
-    [
-      Math.max(0, Math.min(x + w, u + p) - ox),
-      Math.max(0, Math.min(y + h, v + q) - oy),
-    ],
-  ];
-}
+import { W, H, bounds, corners, overlaps, kind, intersection } from "./engine.mjs";
 export function padded([[x, y], [w, h]], d) {
   return [
     [x - d, y - d],

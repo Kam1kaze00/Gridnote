@@ -70,11 +70,13 @@ export async function capturePhoto() {
   document.body.append(modal);
   modal.showModal();
   let stream = null,
+    generation = 0,
     finished = false,
     drag = null,
     box = [0, 0, 1, 1],
     hasFrame = false;
   const stop = () => {
+    generation++;
     if (stream) {
       for (const t of stream.getTracks()) t.stop();
       stream = null;
@@ -113,9 +115,9 @@ export async function capturePhoto() {
       else resolve(value);
     };
     const hidden = () => {
-      if (document.hidden && stream) {
+      if (document.hidden && !hasFrame) {
         stop();
-        snap.disabled = true;
+        snap.hidden = snap.disabled = true;
         choose.hidden = false;
         info.textContent = "Camera paused. Tap Use device camera to continue.";
       }
@@ -151,6 +153,7 @@ export async function capturePhoto() {
     }
     async function start() {
       stop();
+      const request = generation;
       hasFrame = false;
       video.hidden = false;
       board.hidden = true;
@@ -168,17 +171,18 @@ export async function capturePhoto() {
             height: { ideal: 1920 },
           },
         });
-        if (finished) {
+        if (request !== generation || document.hidden) {
           current.getTracks().forEach((t) => t.stop());
           return;
         }
         stream = current;
         video.srcObject = current;
         await video.play();
+        if (request !== generation) return;
         snap.disabled = false;
         info.textContent = "Position the exercise in the frame.";
       } catch (e) {
-        if (finished) return;
+        if (request !== generation) return;
         stop();
         choose.hidden = false;
         snap.hidden = true;
@@ -204,7 +208,7 @@ export async function capturePhoto() {
       try {
         image.src = url;
         await image.decode();
-        frame(image, image.naturalWidth, image.naturalHeight);
+        if (!finished) frame(image, image.naturalWidth, image.naturalHeight);
       } catch {
         info.textContent =
           "This photo could not be read. Try capturing it again.";

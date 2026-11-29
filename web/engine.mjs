@@ -35,10 +35,15 @@ export const sourceIndex = (book, n) => {
   const i = book.sourcePageMap?.[n] ?? n;
   return i < 0 ? null : i;
 };
+// Integer A4 boundaries can round a few ulps upward after a crop or translation.
+export function pagesThrough(bottom) {
+  const pages = bottom / H;
+  return Math.ceil(pages - 4 * Number.EPSILON * Math.max(1, Math.abs(pages)));
+}
 export function pageCount(book) {
   let count = Math.max(1, book.sourcePages, book.minimumPages ?? 1);
   for (const index of Object.keys(book.pagePaper || {})) count = Math.max(count, Number(index) + 1);
-  for (const o of book.objects) count = Math.max(count, Math.ceil((o.frame[0][1] + o.frame[1][1]) / H));
+  for (const o of book.objects) count = Math.max(count, pagesThrough(o.frame[0][1] + o.frame[1][1]));
   return count;
 }
 export const kind = (o) => Object.keys(o.content)[0];
@@ -68,6 +73,19 @@ export const overlaps = (a, b) =>
   b[0][0] <= a[0][0] + a[1][0] &&
   a[0][1] <= b[0][1] + b[1][1] &&
   b[0][1] <= a[0][1] + a[1][1];
+export function intersection(a, b) {
+  const [[x, y], [w, h]] = a,
+    [[u, v], [p, q]] = b,
+    ox = Math.max(x, u),
+    oy = Math.max(y, v);
+  return [
+    [ox, oy],
+    [
+      Math.max(0, Math.min(x + w, u + p) - ox),
+      Math.max(0, Math.min(y + h, v + q) - oy),
+    ],
+  ];
+}
 export function bounds(points) {
   let l = Infinity,
     t = Infinity,
@@ -119,6 +137,15 @@ export function makeInk(points, color, id = uid()) {
     ]),
   );
   return { id, frame, content: { ink: { _0: points, _1: color } } };
+}
+export function inkFragment(original, points, id, clip = original.layoutFrame && original.frame) {
+  const piece = { ...original, ...makeInk(points, original.content.ink._1, id) };
+  if (clip) {
+    piece.layoutFrame = piece.frame;
+    piece.frame = intersection(piece.frame, clip);
+    if (piece.frame[1].some(n => n <= 0)) return null;
+  }
+  return piece;
 }
 export function brushContactBetween(a, b, t) {
   return a.travel == null ? {} : {
@@ -628,10 +655,7 @@ export function cleared(objects, page, deleting = false) {
     });
     if (run.length) runs.push(run);
     if (!removed) return [o];
-    return runs.map((r, i) => ({
-      ...o,
-      ...makeInk(r, data._1, i ? uid() : o.id),
-    }));
+    return runs.map((r, i) => inkFragment(o, r, i ? uid() : o.id)).filter(Boolean);
   });
 }
 export function validate(book) {
@@ -734,46 +758,33 @@ function clipInk(o, top, bottom) {
     if (run.length) runs.push(run);
     run = [];
   };
-  if (points.length === 1) {
-    const y = points[0].position[1];
-    return y >= top && y < bottom ? [o] : [];
-  }
+  const [[x], [w]] = o.frame;
+  const clip = intersection(o.frame, [[x, top], [w, bottom - top]]);
+  if (points.length === 1) run.push(points[0]);
   const interp = (a, b, t) => ({
     position: a.position.map((v, i) => v + t * (b.position[i] - v)),
     ...brushContactBetween(a, b, t),
     radius: a.radius + t * (b.radius - a.radius),
   });
   for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1],
-      b = points[i],
-      y = a.position[1],
-      d = b.position[1] - y;
-    let lo = 0,
-      hi = 1;
-    if (d === 0) {
-      if (y < top || y >= bottom) {
-        flush();
-        continue;
-      }
-    } else {
-      const l = (top - y) / d,
-        h = (bottom - y) / d;
-      lo = Math.max(0, Math.min(l, h));
-      hi = Math.min(1, Math.max(l, h));
-      if (hi <= lo) {
-        flush();
-        continue;
-      }
+    const a = points[i - 1], b = points[i];
+    let lo = 0, hi = 1;
+    // Clip against the swept nib, including the visible edge of a wide stroke.
+    for (const [start, end] of [
+      [a.position[1] + a.radius - top, b.position[1] + b.radius - top],
+      [bottom - a.position[1] + a.radius, bottom - b.position[1] + b.radius],
+    ]) {
+      if (start < 0 && end < 0) { hi = -1; break; }
+      if (start < 0) lo = Math.max(lo, start / (start - end));
+      if (end < 0) hi = Math.min(hi, start / (start - end));
     }
-    if (!run.length) run.push(interp(a, b, lo));
-    run.push(interp(a, b, hi));
+    if (hi <= lo) { flush(); continue; }
+    if (!run.length) run.push(lo === 0 ? a : interp(a, b, lo));
+    run.push(hi === 1 ? b : interp(a, b, hi));
     if (hi < 1) flush();
   }
   flush();
-  return runs.map((pts, i) => ({
-    ...o,
-    ...makeInk(pts, o.content.ink._1, i ? uid() : o.id),
-  }));
+  return runs.map((pts, i) => inkFragment(o, pts, i ? uid() : o.id, clip)).filter(Boolean);
 }
 export function arrangedPages(book, order) {
   const destinations = new Map(
@@ -790,7 +801,7 @@ export function arrangedPages(book, order) {
   const objects = book.objects.flatMap((o) => {
     const [[x, y], [w, h]] = o.frame,
       first = Math.max(0, Math.floor(y / H)),
-      last = Math.max(first, Math.ceil((y + h) / H) - 1),
+      last = Math.max(first, pagesThrough(y + h) - 1),
       out = [];
     for (let index = first; index <= last; index++) {
       if (!destinations.has(index)) continue;

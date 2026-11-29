@@ -71,13 +71,7 @@ extension NoteObject {
     var run: [InkPoint] = [first]
     var changed = false
     func flush() {
-      if let ink = Self.ink(run, color: color) {
-        var piece = self
-        piece.id = ink.id
-        piece.frame = ink.frame
-        piece.content = ink.content
-        pieces.append(piece)
-      }
+      if let piece = inkFragment(run, color: color) { pieces.append(piece) }
       run.removeAll(keepingCapacity: true)
     }
     for (a, b) in zip(points, points.dropFirst()) {

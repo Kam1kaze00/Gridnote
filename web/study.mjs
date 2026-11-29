@@ -1,12 +1,10 @@
-import { sourceIndex } from "./engine.mjs";
 import {
-  intersection,
   padded,
   inkRegions,
   cropImage,
   pdfLines,
 } from "./study-geometry.mjs";
-import { W, H, kind, overlaps, groupRect } from "./engine.mjs";
+import { W, H, kind, overlaps, groupRect, intersection, sourceIndex } from "./engine.mjs";
 import { cellFrame, textFormat, fontFor } from "./blocks.mjs";
 import {
   imageOf,
@@ -41,12 +39,13 @@ export async function scanProblems(book, source, page) {
     found = [];
   const ctx = document.createElement("canvas").getContext("2d");
   const add = (text, frame, code = false) => {
-    if (overlaps(frame, area) && globalThis.GridnoteSolve.solve(text, code))
-      found.push({ text, frame, code });
+    const visible = intersection(frame, area);
+    if (visible[1].every(size => size > 0) && globalThis.GridnoteSolve.solve(text, code))
+      found.push({ text, frame: visible, code });
   };
   for (const o of objects) {
     if (o.table) {
-      o.table.cells.forEach((s, i) => add(s, cellFrame(o, i)));
+      o.table.cells.forEach((s, i) => add(s, intersection(cellFrame(o, i), o.frame)));
       continue;
     }
     if (kind(o) !== "text") continue;
@@ -60,10 +59,7 @@ export async function scanProblems(book, source, page) {
     let offset = 0;
     for (const line of value.split("\n")) {
       const height = Math.max(1, textLines(ctx, line, w).length) * size * 1.2;
-      add(line, [
-        [x, y + offset],
-        [w, height],
-      ]);
+      add(line, intersection([[x, y + offset], [w, height]], o.frame));
       offset += height;
     }
   }

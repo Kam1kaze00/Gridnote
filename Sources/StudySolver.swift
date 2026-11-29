@@ -32,15 +32,16 @@ final class StudySolver {
     let objects = notebook.objects.filter { $0.frame.intersects(area) }
     var found: [StudyProblem] = []
     func add(_ value: String, _ f: CGRect, _ code: Bool) {
-      if area.intersects(f), result(value, code: code) != nil {
-        found.append(.init(text: value, frame: f.intersection(area), code: code))
+      let visible = f.intersection(area)
+      if !visible.isEmpty, result(value, code: code) != nil {
+        found.append(.init(text: value, frame: visible, code: code))
       }
     }
     for o in objects {
       guard case .text(let text, _, let size) = o.content else { continue }
       if let table = o.table {
         for (i, cell) in table.cells.enumerated() {
-          add(cell, table.cell(i, in: o.layoutFrame ?? o.frame), false)
+          add(cell, table.cell(i, in: o.layoutFrame ?? o.frame).intersection(o.frame), false)
         }
       } else if o.codeStyle != nil {
         add(text, o.frame, true)

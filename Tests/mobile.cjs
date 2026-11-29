@@ -1,6 +1,5 @@
 const { chromium } = require("playwright"),
-  assert = require("node:assert/strict"),
-  path = require("node:path");
+  assert = require("node:assert/strict");
 (async () => {
   const browser = await chromium.launch({
     executablePath: process.env.BROWSER_BIN,
@@ -143,6 +142,26 @@ const { chromium } = require("playwright"),
   assert(ratio <= 0.75 + 0.001);
   assert(Math.abs(image.frame[1][1] - dimensions[1] * ratio) < 0.1);
   assert(image.frame[1][0] <= 150 * 72 / 25.4 + 0.1 && image.frame[1][1] <= 100 * 72 / 25.4 + 0.1);
+  const lateCapture = await page.evaluate(async () => {
+    const { capturePhoto } = await import("./camera.mjs");
+    let grant;
+    navigator.mediaDevices.getUserMedia = () => new Promise(resolve => { grant = resolve; });
+    const dialog = capturePhoto();
+    const video = document.querySelector(".camera-dialog video");
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    // Permission may resolve after the user has already returned to the app.
+    delete document.hidden;
+    const lateStream = document.createElement("canvas").captureStream(1);
+    grant(lateStream);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const result = { ended: lateStream.getTracks().every(t => t.readyState === "ended"),
+      detached: !video.srcObject, paused: document.querySelector(".camera-info").textContent.includes("paused") };
+    document.querySelector(".camera-dialog button").click();
+    await dialog;
+    return result;
+  });
+  assert.deepEqual(lateCapture, { ended: true, detached: true, paused: true });
   console.log(
     "PASS phone touch drawing, palm-safe navigation, rear camera constraint, crop, page-aware placement, released camera and compact layout",
   );

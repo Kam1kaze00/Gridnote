@@ -1,6 +1,5 @@
 import {grainReady, grainIndex, grainPattern, printGrain} from "./writer-grain.mjs";
 import {inkLayers, graphitePattern, graphitePDFFill} from "./ink-materials.mjs";
-import { sourceIndex } from "./engine.mjs";
 import {
   H,
   W,
@@ -12,7 +11,8 @@ import {
   tints,
   paper,
   pageCount,
-  overlaps,
+  sourceIndex,
+  pagesThrough,
 } from "./engine.mjs";
 import { paintBlock, paintText, textFormat } from "./blocks.mjs";
 let reader;
@@ -172,6 +172,11 @@ export function paintObject(ctx, o, onReady) {
       paths.set(o, p);
     }
     ctx.save();
+    if (o.layoutFrame) {
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.clip();
+    }
     if (o.instrument === "marker") {
       ctx.globalCompositeOperation = "multiply";
       ctx.globalAlpha = o.opacity ?? 0.38;
@@ -217,6 +222,13 @@ export async function makePDF(book, source, progress) {
   doc.setProducer("Gridnote");
   const pngs = new Map(), graphite = new Map(), grainCache = new Map();
   const total = pageCount(book);
+  const objectsByPage = Array.from({ length: total }, () => []);
+  for (const object of book.objects) {
+    const [[x, y], [w, h]] = object.frame;
+    if (x + w <= 0 || x >= W) continue;
+    const first = Math.max(0, Math.floor(y / H)), end = Math.min(total, pagesThrough(y + h));
+    for (let page = first; page < end; page++) objectsByPage[page].push(object);
+  }
   for (let i = 0; i < total; i++) {
     progress?.(i + 1, total);
     const page = doc.addPage([W, H]),
@@ -299,14 +311,7 @@ export async function makePDF(book, source, progress) {
         page.pushOperators(lib.fill(), lib.popGraphicsState());
       }
     }
-    for (const o of book.objects) {
-      if (
-        !overlaps(o.frame, [
-          [0, top],
-          [W, H],
-        ])
-      )
-        continue;
+    for (const o of objectsByPage[i]) {
       const [[x, y], [w, h]] = o.frame;
       if (kind(o) === "ink") {
         const c = o.content.ink._1;
@@ -319,16 +324,19 @@ export async function makePDF(book, source, progress) {
           blendMode:
             o.instrument === "marker" ? lib.BlendMode.Multiply : undefined,
         };
+        if (o.layoutFrame) page.pushOperators(lib.pushGraphicsState(),
+          lib.rectangle(x, H + top - y - h, w, h), lib.clip(), lib.endPath());
         const grain = grainIndex(o.inkNib);
         if (grain >= 0) {
           printGrain(lib, doc, page, grainCache, grain, c, inkPath(o), H+top, options.opacity);
           if (core) printGrain(lib, doc, page, grainCache, grain, c, core, H+top,
             inkLayers(o.inkNib.tip, o.inkNib.finish)[1] * (o.opacity ?? 1));
-          continue;
+        } else {
+          page.drawSvgPath(inkPath(o), options);
+          if (core && o.inkNib?.tip === "Pencil") graphitePDFFill(lib, doc, page, graphite, c, core, H+top, inkLayers("Pencil", null, o.inkNib.materialVersion)[1] * (o.opacity ?? 1));
+          else if (core) page.drawSvgPath(core, {...options, opacity: inkLayers(o.inkNib?.tip, o.inkNib?.finish, o.inkNib?.materialVersion)[1] * (o.opacity ?? 1)});
         }
-        page.drawSvgPath(inkPath(o), options);
-        if (core && o.inkNib?.tip === "Pencil") graphitePDFFill(lib, doc, page, graphite, c, core, H+top, inkLayers("Pencil", null, o.inkNib.materialVersion)[1] * (o.opacity ?? 1));
-        else if (core) page.drawSvgPath(core, {...options, opacity: inkLayers(o.inkNib?.tip, o.inkNib?.finish, o.inkNib?.materialVersion)[1] * (o.opacity ?? 1)});
+        if (o.layoutFrame) page.pushOperators(lib.popGraphicsState());
       } else if (kind(o) === "image") {
         let img = pngs.get(o.id);
         if (!img) {
