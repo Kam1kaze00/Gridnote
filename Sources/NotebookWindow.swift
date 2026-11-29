@@ -227,10 +227,10 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     let extra: [(NoteTool, String, String)] = [
       (.marker, "highlighter", "Highlighter"), (.shapes, "square.on.circle", "Shapes"),
       (.table, "tablecells", "Table"),
+      (.insertSpace, "arrow.up.and.down.text.horizontal", "Insert Space"),
     ]
-    let extraButtons = extra.enumerated().map { index, item -> ChromeButton in
+    let extraButtons = extra.map { item -> ChromeButton in
       let b = ChromeButton(symbol: item.1, style: .choice, target: self, action: #selector(extraTool(_:)))
-      b.tag = index
       b.setAccessibilityLabel(item.2)
       b.toolTip = item.2
       toolButtons[item.0] = b
@@ -238,7 +238,6 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     }
     let left = chromeStack(
       [brush, selector, eraser, text] + extraButtons, spacing: 4)
-    add(left, to: toolbar)
 
     colorButtons = InkColor.colors.enumerated().map { index, item in
       let button = ChromeButton(target: self, action: #selector(pickColor(_:)))
@@ -263,14 +262,16 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     optionsButton = settings
     settings.setAccessibilityLabel("Writing device and pen settings")
     settings.toolTip = "Writing device and scroll speed"
-    let right = chromeStack([palette, paletteButton, separator(), image, settings], spacing: 5)
+    let writing = chromeStack([left, separator(), palette, paletteButton], spacing: 6)
+    add(writing, to: toolbar)
+    let right = chromeStack([image, settings], spacing: 5)
     add(right, to: toolbar)
     NSLayoutConstraint.activate([
-      left.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 13),
-      left.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
+      writing.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 13),
+      writing.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
       right.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
       right.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor, constant: -13),
-      left.trailingAnchor.constraint(lessThanOrEqualTo: right.leadingAnchor, constant: -8),
+      writing.trailingAnchor.constraint(lessThanOrEqualTo: right.leadingAnchor, constant: -8),
     ])
   }
 
@@ -844,16 +845,18 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
   @objc func fitWidth(_ sender: Any?) { setZoom(1) }
 
   @objc private func extraTool(_ sender: NSButton) {
-    activate([.marker, .shapes, .table][sender.tag], sender: sender)
+    if let tool = toolButtons.first(where: { $0.value === sender })?.key { activate(tool, sender: sender) }
   }
   @objc func brushTool(_ sender: Any?) { activate(.brush, sender: sender) }
   @objc func selectorTool(_ sender: Any?) { activate(.selector, sender: sender) }
   @objc func eraserTool(_ sender: Any?) { activate(.eraser, sender: sender) }
   @objc func textTool(_ sender: Any?) { activate(.text, sender: sender) }
+  @objc func insertSpaceTool(_ sender: Any?) { activate(.insertSpace, sender: sender) }
   private func activate(_ tool: NoteTool, sender: Any?) {
     canvas.chooseTool(tool)
     guard sender != nil, let button = toolButtons[tool] else { return }
     settingsPopover?.performClose(nil)
+    guard tool != .insertSpace else { return }
     let panel = ToolOptionsController(tool: tool, canvas: canvas)
     panel.didInsert = { [weak self] in self?.settingsPopover?.performClose(nil) }
     panel.didRestore = { [weak self, weak button] in self?.activate(tool, sender: button) }
@@ -881,7 +884,7 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     if !pagesSidebar.isHidden { pagesSidebar.update(canvas.notebook, current: page) }
     solveButton?.isEnabled = canvas.active && solveButton.caption != "Scanning…"
     solveButton?.selected = !canvas.studyProblems.isEmpty
-    let compact = (window?.frame.width ?? 1000) < 900
+    let compact = (window?.frame.width ?? 1000) < 850
     for (tool, button) in toolButtons {
       let appearance = preferences.toolAppearance(tool)
       if button.symbol != appearance.symbol { button.symbol = appearance.symbol }

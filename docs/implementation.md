@@ -43,7 +43,7 @@ Run `Tests/native.sh` on macOS and set `GRIDNOTE_TEST_FULLSCREEN=1` in an unlock
 
 ## Editing and recognition details
 
-The launcher uses connected USB product labels where the OS exposes them. Web clients use pointer type and reported pressure, with optional previously authorized HID labels on desktop. Tablets skip the device picker. Upper-switch erasing was checked with a physical One by Wacom CTL-672 on macOS. Pen width presets use a bounded pressure curve; Fineliner and the pressure-off setting produce constant width. Regular erasing cuts editable fragments along the swept tip path. [W3C Pointer Events](https://www.w3.org/TR/pointerevents/) · [WebHID device discovery](https://developer.chrome.com/docs/capabilities/hid) · [Goodnotes pen styles](https://support.goodnotes.com/hc/en-us/articles/7353756785679-Write-and-customize-ink-with-the-Pen-tool) · [Xournal++ erasers](https://xournalpp.github.io/guide/tools/eraser/)
+The Mac editor uses connected USB product labels to configure pen input. Web clients use pointer type and reported pressure, with optional previously authorized HID labels on desktop. Upper-switch erasing was checked with a physical One by Wacom CTL-672 on macOS. Pen width presets use a bounded pressure curve; Fineliner and the pressure-off setting produce constant width. Regular erasing cuts editable fragments along the swept tip path. [W3C Pointer Events](https://www.w3.org/TR/pointerevents/) · [WebHID device discovery](https://developer.chrome.com/docs/capabilities/hid) · [Goodnotes pen styles](https://support.goodnotes.com/hc/en-us/articles/7353756785679-Write-and-customize-ink-with-the-Pen-tool) · [Xournal++ erasers](https://xournalpp.github.io/guide/tools/eraser/)
 
 The page organizer reorders PDF background references, page styles and editable objects in a single undoable document change. The thumbnail list renders visible sheets on demand. Text removal retains handwriting, code blocks, images and populated tables. [Adobe page organization](https://helpx.adobe.com/acrobat/web/edit-pdfs/organize-documents/organize-pages.html)
 
@@ -66,4 +66,4 @@ The release packager exports a single Git revision, builds both Mac architecture
 
 ## Launcher
 
-The native window and browser share a compact launcher. Continue restores the local notebook and its view. Open accepts editable notebooks and PDFs. On desktops the launcher shows the detected writing device. On touchscreens it leaves that space for the notebook actions.
+The native window and browser share a compact launcher. Continue restores the local notebook and its view. Open accepts editable notebooks and PDFs.

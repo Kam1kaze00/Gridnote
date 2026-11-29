@@ -83,19 +83,6 @@ struct NoteObject: Codable, Equatable, Identifiable {
 
   func transformed(from anchor: CGPoint, scale: CGFloat = 1, offset: CGPoint) -> Self {
     var result = self
-    if case .ink(let points, let color) = content {
-      let ink = points.map {
-        InkPoint(
-          position: anchor + ($0.position - anchor) * scale + offset, radius: $0.radius * scale,
-          travel: $0.travel, speed: $0.speed)
-      }
-      guard let moved = Self.ink(ink, color: color, id: id) else { return self }
-      result.frame = moved.frame
-      result.content = moved.content
-      result.inkNib?.width *= scale
-      result.ballpointWidth = ballpointWidth.map { $0 * scale }
-      return result
-    }
     result.frame = CGRect(
       origin: anchor + (frame.origin - anchor) * scale + offset,
       size: CGSize(width: frame.width * scale, height: frame.height * scale))
@@ -103,6 +90,17 @@ struct NoteObject: Codable, Equatable, Identifiable {
       result.layoutFrame = CGRect(
         origin: anchor + (layoutFrame.origin - anchor) * scale + offset,
         size: CGSize(width: layoutFrame.width * scale, height: layoutFrame.height * scale))
+    }
+    if case .ink(let points, let color) = content {
+      let ink = points.map {
+        InkPoint(
+          position: anchor + ($0.position - anchor) * scale + offset, radius: $0.radius * scale,
+          travel: $0.travel, speed: $0.speed)
+      }
+      result.content = .ink(ink, color)
+      result.inkNib?.width *= scale
+      result.ballpointWidth = ballpointWidth.map { $0 * scale }
+      return result
     }
     if case .text(let value, let color, let size) = content {
       result.content = .text(value, color, size * scale)

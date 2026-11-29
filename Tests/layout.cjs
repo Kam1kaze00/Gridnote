@@ -29,6 +29,7 @@ const assert = require("node:assert/strict");
         Math.abs(bounds.x - (w - bounds.x - bounds.width)) <= 1,
         "launcher fits and is centered at " + w + ": " + JSON.stringify(bounds));
     }
+    assert.equal(await page.locator("#detected-device").count(), 0);
     await page.click("#new");
     await page.waitForSelector("#sheet");
     await page.click("#page");
@@ -117,7 +118,7 @@ const assert = require("node:assert/strict");
       });
       assert(await fits(), label + " panel fits the viewport");
     }
-    for (const control of await page.locator("#toolset button").all()) {
+    for (const control of await page.locator('#toolset button[aria-controls="popover"]').all()) {
       await control.click();
       await fitsPanel(await control.getAttribute("id"));
       await page.keyboard.press("Escape");

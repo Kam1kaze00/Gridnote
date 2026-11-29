@@ -56,7 +56,7 @@ final class ToolOptionsController: NSViewController {
       ]
     case .eraser: settings = [("Contact diameter", 6...36, \.eraserDiameter, "%.0f pt")]
     case .text: settings = [("Type size", 8...36, \.textSize, "%.0f pt")]
-    case .selector, .table: settings = []
+    case .selector, .table, .insertSpace: settings = []
     case .marker:
       settings = [
         ("Width", 3...24, \.markerWidth, "%.1f pt"),
@@ -79,6 +79,7 @@ final class ToolOptionsController: NSViewController {
       chromeLabel(
         tool.title, size: 15, weight: .semibold))
     switch tool {
+    case .insertSpace: return
     case .brush:
       let sample = BrushSample(preferences: preferences)
       sample.heightAnchor.constraint(equalToConstant: 31).isActive = true

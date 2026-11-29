@@ -523,25 +523,18 @@ export function transform(o, anchor, scale, dx, dy) {
     anchor[0] + (x - anchor[0]) * scale + dx,
     anchor[1] + (y - anchor[1]) * scale + dy,
   ];
-  if (kind(o) === "ink")
-    return {
-      ...o,
-      ...(o.inkNib ? {inkNib: {...o.inkNib, width: o.inkNib.width * scale}} : {}),
-      ...(o.ballpointWidth ? {ballpointWidth: o.ballpointWidth * scale} : {}),
-      ...makeInk(
-        o.content.ink._0.map((p) => ({
-          ...p,
-          position: apply(p.position),
-          radius: p.radius * scale,
-        })),
-        o.content.ink._1,
-        o.id,
-      ),
-    };
   const copy = {
     ...o,
     frame: [apply(o.frame[0]), o.frame[1].map((n) => n * scale)],
   };
+  if (kind(o) === "ink") {
+    const ink = o.content.ink;
+    copy.content = {ink: {...ink, _0: ink._0.map(p => ({
+      ...p, position: apply(p.position), radius: p.radius * scale,
+    }))}};
+    if (scale !== 1 && o.inkNib) copy.inkNib = {...o.inkNib, width: o.inkNib.width * scale};
+    if (o.ballpointWidth) copy.ballpointWidth = o.ballpointWidth * scale;
+  }
   if (kind(o) === "text")
     copy.content = {
       text: { ...o.content.text, _2: o.content.text._2 * scale },

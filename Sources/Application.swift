@@ -20,8 +20,7 @@ final class GridnoteDelegate: NSObject, NSApplicationDelegate {
     if let launcher { launcher.showWindow(nil); launcher.window?.makeKeyAndOrderFront(nil); return }
     guard notebook?.checkpoint() != false else { return }
     let last = notebook?.notebookURL ?? (try? storage.loadSession())?.lastNotebook
-    preferences.detectDevice()
-    let screen = LauncherController(preferences: preferences, last: last) { [weak self] action, url in
+    let screen = LauncherController(last: last) { [weak self] action, url in
       self?.start(action, url)
     }
     launcher = screen
@@ -143,6 +142,7 @@ final class GridnoteDelegate: NSObject, NSApplicationDelegate {
     add(tools, "Highlighter", #selector(owner.markerTool(_:)), target: owner)
     add(tools, "Shapes", #selector(owner.shapesTool(_:)), target: owner)
     add(tools, "Table", #selector(owner.tableTool(_:)), target: owner)
+    add(tools, "Insert Space", #selector(owner.insertSpaceTool(_:)), target: owner)
     add(tools, "Text", #selector(owner.textTool(_:)), target: owner)
     tools.addItem(.separator())
     add(tools, "Tap Selection", #selector(owner.selectByTap(_:)), target: owner)

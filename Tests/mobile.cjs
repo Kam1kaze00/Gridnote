@@ -45,7 +45,7 @@ const { chromium } = require("playwright"),
     };
   });
   await page.goto(process.env.GRIDNOTE_URL || "http://127.0.0.1:8793/");
-  assert.equal(await page.locator("#detected-device").isVisible(), false);
+  assert.equal(await page.locator("#detected-device").count(), 0);
   await page.tap("#new");
   await page.waitForSelector("#sheet");
   const s = page.locator("#sheet");

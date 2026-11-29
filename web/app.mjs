@@ -93,6 +93,7 @@ const view = $("view"),
   editor = $("editor"),
   pop = $("popover"),
   ctx = sheet.getContext("2d");
+const compactPalette = matchMedia("(max-width: 650px), (pointer: coarse) and (max-width: 980px)");
 const toolNames = {
   brush: ["Writer", "Q"],
   selector: ["Selector", "W"],
@@ -101,6 +102,7 @@ const toolNames = {
   marker: ["Highlighter", ""],
   shapes: ["Shapes", ""],
   table: ["Table", ""],
+  insertSpace: ["Insert Space", ""],
 };
 let book,
   title = "",
@@ -594,8 +596,19 @@ function refresh() {
   $("zoom").textContent = Math.round(zoom * 100) + "%";
   $("zoomout").disabled = zoom <= 1.001;
   $("zoomin").disabled = zoom >= 3.999;
-  $("inks").hidden = !prefs.palette;
-  $("palette").setAttribute("aria-pressed", String(prefs.palette));
+  $("inks").hidden = compactPalette.matches || !prefs.palette;
+  const palette = $("palette");
+  if (compactPalette.matches) {
+    palette.removeAttribute("aria-pressed");
+    palette.setAttribute("aria-label", "Ink colors");
+    palette.setAttribute("aria-expanded", String(popupKind === "ink"));
+    palette.setAttribute("aria-controls", "popover");
+  } else {
+    palette.removeAttribute("aria-expanded");
+    palette.removeAttribute("aria-controls");
+    palette.setAttribute("aria-label", "Toggle color palette");
+    palette.setAttribute("aria-pressed", String(prefs.palette));
+  }
   const textInk = tool === "text" ? inks.findIndex(c => rgb(c) === rgb(currentFormat(false).color)) : prefs.textInk;
   for (const [i, b] of [...$("inks").children].entries()) {
     const marker = tool === "marker";
@@ -770,12 +783,18 @@ function paint() {
       [left, top],
       [view.clientWidth / scale, view.clientHeight / scale],
     ];
-    for (const o of book.objects)
-      if (
-        (o.id !== editing?.object.id || editing?.parent) &&
-        overlaps(o.frame, visible)
-      )
+    for (const o of book.objects) {
+      if (o.id === editing?.object.id && !editing?.parent) continue;
+      const gap = gesture?.type === "insertSpace" && o.frame[0][1] >= gesture.cut ? gesture.gap : 0;
+      if (gap) {
+        const [[x, y], size] = o.frame;
+        if (!overlaps([[x, y + gap], size], visible)) continue;
+        ctx.save();
+        ctx.translate(0, gap);
         paintObject(ctx, o, backgroundReady);
+        ctx.restore();
+      } else if (overlaps(o.frame, visible)) paintObject(ctx, o, backgroundReady);
+    }
     if (live && reusable) {
       const surface = inkBackdrop?.surface ?? document.createElement("canvas");
       if (surface.width !== sheet.width) surface.width = sheet.width;
@@ -796,6 +815,13 @@ function paint() {
     ctx.lineTo(W, n * H);
   }
   ctx.stroke();
+  if (gesture?.type === "insertSpace") {
+    const {cut, gap} = gesture;
+    ctx.fillStyle = "rgba(22, 135, 129, .12)";
+    ctx.fillRect(0, cut, W, gap);
+    ctx.fillStyle = "#168781";
+    ctx.fillRect(0, cut + gap, W, 1.5 / scale);
+  }
   if (effective() === "selector" && selection.size) {
     const box = groupRect(selected());
     if (box) {
@@ -1036,7 +1062,13 @@ function begin(p, e) {
   closePop();
   const mode = effective(),
     prefs = settings();
-  if (mode === "brush" || mode === "marker") {
+  if (mode === "insertSpace") {
+    const page = Math.max(0, Math.floor(p[1] / H));
+    const ruling = paper(book, page).ruling;
+    const step = sourceIndex(book, page) != null || ruling === "Whiteboard" ? 0
+      : ruling === "Ruled" ? 7 * 72 / 25.4 : G;
+    gesture = {type: "insertSpace", pointer: e.pointerId, cut: p[1], gap: 0, step};
+  } else if (mode === "brush" || mode === "marker") {
     const stylus = e.pointerType === "pen" && devices[device][1];
     const ballpointWidth = mode === "brush" && prefs.nib === "Pen"
       ? prefs.width : null;
@@ -1149,9 +1181,20 @@ function begin(p, e) {
   }
   draw();
 }
+function insertionGap(g, y) {
+  const distance = Math.max(0, y - g.cut);
+  if (distance * scale < 3) return 0;
+  return g.step ? Math.round(distance / g.step) * g.step : distance;
+}
 function move(p, e) {
   const g = gesture;
   if (!g) return;
+  if (g.type === "insertSpace") {
+    if (e.pointerId !== g.pointer) return;
+    const gap = insertionGap(g, p[1]);
+    if (g.gap !== gap) { g.gap = gap; draw(); }
+    return;
+  }
   if (g.type === "shapes")
     g.preview = shapeObject(
       g.start,
@@ -1330,7 +1373,13 @@ function finishGesture(p) {
   let next, before;
   const cachedPage = inkBackdrop?.book === book ? inkBackdrop : null;
   let stroke;
-  if (g.type === "ink" && g.raw.length) {
+  if (g.type === "insertSpace" && p) {
+    const gap = insertionGap(g, p[1]);
+    if (gap && book.objects.some(o => o.frame[0][1] >= g.cut)) {
+      next = book.objects.map(o => o.frame[0][1] >= g.cut ? transform(o, [0, 0], 1, 0, gap) : o);
+      tool = "brush";
+    }
+  } else if (g.type === "ink" && g.raw.length) {
     stroke = currentInk();
     next = [...book.objects, stroke];
   } else if (g.preview) {
@@ -1380,7 +1429,7 @@ function finishGesture(p) {
         ? (g.marker ? "Highlight" : "Handwriting")
         : g.type === "region" || g.type === "erase"
           ? "Erase"
-          : "Transform",
+          : g.type === "insertSpace" ? "Insert Space" : "Transform",
       before || book.objects,
     );
   else refresh();
@@ -1482,12 +1531,13 @@ function touchBegin(e) {
   const selectTouch = effective() === "selector" && (settings().select !== "Tap" ||
     (selection.size && contains(groupRect(selected()), p, 12 / scale)) ||
     book.objects.some(o => inFilter(o) && hit(o, p, 3.5 / scale)));
-  if (touches.size >= 2 || (!fingerWrites() && !selectTouch)) {
+  if (touches.size >= 2 || (!fingerWrites() && !selectTouch && effective() !== "insertSpace")) {
     if (gesture) {
+      const spacing = gesture.type === "insertSpace";
       if (gesture.before && gesture.changed) book = {...book, objects:gesture.before};
       gesture = null;
       liveInk = null;
-      touchSave();
+      if (!spacing) touchSave();
       draw();
     }
     const m = touchMetrics(),
@@ -1641,6 +1691,7 @@ sheet.onpointerup = (e) => {
       return;
     }
   }
+  if (gesture?.type === "insertSpace" && gesture.pointer !== e.pointerId) return;
   const sideOnly =
     (e.button === 1 || e.button === 2) && penContact === null && !gesture;
   barrel(e);
@@ -1666,6 +1717,13 @@ sheet.onpointercancel = (e) => {
   finishGesture();
   endTransient();
   refresh();
+};
+sheet.onlostpointercapture = (e) => {
+  if (gesture?.type === "insertSpace" && gesture.pointer === e.pointerId) {
+    finishGesture();
+    endTransient();
+    refresh();
+  }
 };
 sheet.onpointerleave = () => {
   stylusCursor = null;
@@ -3221,6 +3279,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     deleteSelection();
   } else if (e.key === "Escape") {
+    if (tool === "insertSpace") pickTool("brush");
     closePop();
     selection.clear();
     refresh();
@@ -3292,11 +3351,12 @@ const iconModes = {
   shapes: { Line: "line", Arrow: "arrow", Box: "box", Oval: "oval", "X–Y axes": "axes" },
   text: { Auto: "text", Left: "left", Center: "center", Right: "right", Code: "code" },
   table: { "With header": "table-header", "Plain": "table" },
+  insertSpace: { "Drag down between lines": "insert-space" },
 };
 function updateToolIcon(id, button, prefs) {
   const mode = { brush: prefs.nib, selector: prefs.select, eraser: prefs.erase,
     text: prefs.code ? "Code" : prefs.alignment, shapes: prefs.shape,
-    marker: markerNames[prefs.markerInk], table: prefs.header ? "With header" : "Plain" }[id];
+    insertSpace: "Drag down between lines", marker: markerNames[prefs.markerInk], table: prefs.header ? "With header" : "Plain" }[id];
   if (button.dataset.mode === mode) return;
   button.dataset.mode = mode;
   const key = iconModes[id]?.[mode] || "marker";
@@ -3316,7 +3376,7 @@ const svgNS = "http://www.w3.org/2000/svg";
 for (const [id, [label, key]] of Object.entries(toolNames)) {
   const b = button("", () => {
     pickTool(id);
-    toolOptions(b, id);
+    if (id !== "insertSpace") toolOptions(b, id);
   });
   b.id = "tool-" + id;
   b.title = label;
@@ -3329,10 +3389,13 @@ for (const [id, [label, key]] of Object.entries(toolNames)) {
   const name = $el("span", label);
   name.className = "tool-name";
   b.append(mark, name);
-  if (key) b.append($el("kbd", key));
+  if (key) {
+    b.append($el("kbd", key));
+    b.setAttribute("aria-keyshortcuts", key);
+  }
   $("toolset").append(b);
 }
-for (const trigger of [ ...$("toolset").children, ...["files", "settings", "paper", "selection", "addimage"].map($) ]) {
+for (const trigger of [ ...$("toolset").querySelectorAll("button:not(#tool-insertSpace)"), ...["files", "settings", "paper", "selection", "addimage"].map($) ]) {
   trigger.setAttribute("aria-controls", "popover");
   trigger.setAttribute("aria-expanded", "false");
 }
@@ -3354,7 +3417,7 @@ for (const [i, c] of inks.entries()) {
   $("inks").append(b);
 }
 $("palette").onclick = () => {
-  if (innerWidth <= 650) openPop($("palette"), "ink", "Ink color", penColors);
+  if (compactPalette.matches) openPop($("palette"), "ink", "Ink color", () => penColors(returnFromOptions));
   else {
     setting("palette", !settings().palette);
     refresh();
@@ -3419,15 +3482,10 @@ $("pdfnext").onclick = () => {
 };
 grainReady.then(backgroundReady);
 const launcher = globalThis.GridnoteLauncher.mount($("welcome"), {
-  device: mobileSurface ? "" : deviceLabel(),
   start: action => run(() => enterFromLauncher(action)),
 });
-const detectedLabel = $("detected-device");
-detectedLabel.hidden = mobileSurface;
-detectedLabel.textContent = deviceLabel();
 function refreshDetection() {
   detectHardware().then(() => {
-    detectedLabel.textContent = deviceLabel();
     if (book) refresh();
   });
 }
