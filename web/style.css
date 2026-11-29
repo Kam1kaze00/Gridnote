@@ -612,8 +612,10 @@ footer #selection {
   max-height: min(85dvh, var(--panel-room, 85dvh));
   overflow: auto;
 }
+#sheet.insertSpace { cursor: ns-resize; }
 #tool-marker .tool-name,
 #tool-shapes .tool-name,
+#tool-insertSpace .tool-name,
 #tool-table .tool-name {
   display: none;
 }

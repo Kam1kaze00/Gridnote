@@ -27,7 +27,7 @@ import WebKit
   }
   static func checkToolControls(_ canvas: NoteCanvas) {
     let p = canvas.preferences
-    for tool in NoteTool.allCases where tool != .brush {
+    for tool in NoteTool.allCases where tool != .brush && tool != .insertSpace {
       let panel = ToolOptionsController(tool: tool, canvas: canvas)
       let view = panel.view
       func control<T: NSControl>(_ type: T.Type, _ label: String) -> T {
@@ -91,10 +91,53 @@ import WebKit
           p.grid.rows == 2 && p.grid.columns == 4 && !p.grid.header
             && p.tableSize == CGSize(width: 230, height: 90),
           "table controls update dimensions and header")
-      case .brush: break
+      case .brush, .insertSpace: break
       }
       click("Restore tool defaults")
     }
+  }
+  static func checkInsertSpace(_ owner: NotebookWindow) throws {
+    let canvas = owner.canvas, original = canvas.notebook
+    defer { canvas.load(original) }
+    let color = InkColor.colors[0].1
+    var fixture = Notebook()
+    let heading = NoteObject(frame: CGRect(x: 32, y: 10, width: 90, height: 20), content: .text("Exercise", color, 14))
+    let crossing = NoteObject(frame: CGRect(x: 32, y: 55, width: 30, height: 60), content: .text("Given", color, 12))
+    var mark = NoteObject.ink([InkPoint(position: CGPoint(x: 36, y: 140), radius: 2)], color: color)!
+    mark.frame = mark.frame.insetBy(dx: -1, dy: -1) // Older notes may have extra room around the ink.
+    let table = NoteObject(frame: CGRect(x: 30, y: paperSize.height - 24, width: 140, height: 20),
+      content: .text("", color, 12), table: TableGrid())
+    fixture.objects = [heading, crossing, mark, table]
+    canvas.load(fixture)
+    let controls = visibleViews(ChromeButton.self, in: owner.window!.contentView!)
+    let button = controls.first { $0.accessibilityLabel() == "Insert Space" }!
+    button.performClick(nil)
+    expect(canvas.tool == .insertSpace, "dedicated Insert Space button activates the tool")
+    let event = NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [],
+      timestamp: 1, windowNumber: owner.window!.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+    let start = CGPoint(x: 64, y: 80), end = CGPoint(x: 62, y: 80 + 2 * paperGrid)
+    func drag() {
+      canvas.startContact(event, at: start)
+      canvas.updateGesture(with: event, location: end)
+    }
+    drag()
+    expect(canvas.notebook.objects == fixture.objects && !canvas.history.canUndo, "spacing preview leaves saved objects alone")
+    canvas.resetInputForFocus()
+    expect(canvas.notebook.objects == fixture.objects && !canvas.history.canUndo, "interrupted drag discards spacing")
+    drag()
+    canvas.finishContact(at: end, event: event)
+    canvas.resetInputForFocus()
+    let shifted = canvas.notebook.objects
+    expect(shifted.prefix(2).elementsEqual([heading, crossing]) && shifted[2].id == mark.id &&
+      abs(shifted[2].frame.minY - mark.frame.minY - 2 * paperGrid) < 0.001 &&
+      shifted[3].table == table.table && canvas.notebook.usedPages == 2 && canvas.tool == .brush,
+      "space moves whole objects below the guide onto the next A4 page and restores Writer")
+    let exported = try canvas.renderer.export(canvas.notebook)
+    expect(PDFDocument(data: exported)?.pageCount == 2, "inserted space is included in the PDF")
+    canvas.history.undo()
+    expect(canvas.notebook.objects == fixture.objects && canvas.notebook.usedPages == 1, "one Undo closes the gap")
+    canvas.history.redo()
+    expect(canvas.notebook.objects == shifted && canvas.notebook.usedPages == 2, "Redo restores the exact positions")
   }
   static func checkWriter(_ owner: NotebookWindow) {
     let canvas = owner.canvas, preferences = canvas.preferences
@@ -444,6 +487,7 @@ import WebKit
         isARepeat: false, keyCode: code)!
       return canvas.route(event)
     }
+    try checkInsertSpace(owner)
     checkWriter(owner)
     checkToolControls(canvas)
     let data = try Data(contentsOf: qa.appendingPathComponent("exercise.png"))
@@ -590,7 +634,7 @@ import WebKit
         to: qa.appendingPathComponent(name))
     }
     try capture("notebook.png")
-    for tool in NoteTool.allCases {
+    for tool in NoteTool.allCases where tool != .insertSpace {
       let panel = ToolOptionsController(tool: tool, canvas: canvas)
       _ = panel.view
       expect(

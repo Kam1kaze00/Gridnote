@@ -124,6 +124,7 @@ extension NoteCanvas {
         return nil
       }
       switch event.keyCode {
+      case 53 where tool == .insertSpace: chooseTool(.brush)
       case 12: chooseTool(.brush)
       case 13: chooseTool(.selector)
       case 14: chooseTool(.eraser)

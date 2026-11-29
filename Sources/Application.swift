@@ -143,6 +143,7 @@ final class GridnoteDelegate: NSObject, NSApplicationDelegate {
     add(tools, "Highlighter", #selector(owner.markerTool(_:)), target: owner)
     add(tools, "Shapes", #selector(owner.shapesTool(_:)), target: owner)
     add(tools, "Table", #selector(owner.tableTool(_:)), target: owner)
+    add(tools, "Insert Space", #selector(owner.insertSpaceTool(_:)), target: owner)
     add(tools, "Text", #selector(owner.textTool(_:)), target: owner)
     tools.addItem(.separator())
     add(tools, "Tap Selection", #selector(owner.selectByTap(_:)), target: owner)

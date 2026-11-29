@@ -198,6 +198,7 @@ final class PenPreferences {
     case .text:
       if code { return ("Code", "chevron.left.forwardslash.chevron.right") }
       return ("Text", [.natural: "textformat", .left: "text.alignleft", .center: "text.aligncenter", .right: "text.alignright"][textAlignment]!)
+    case .insertSpace: return ("Drag down between lines", "arrow.up.and.down.text.horizontal")
     case .marker: return ("Highlighter", "highlighter")
     case .shapes:
       return (shape.rawValue, [.line: "line.diagonal", .arrow: "arrow.up.right", .rectangle: "rectangle", .ellipse: "oval", .axes: "chart.xyaxis.line"][shape]!)
@@ -403,11 +404,12 @@ final class PenPreferences {
 }
 
 enum NoteTool: String, CaseIterable {
-  case brush, selector, eraser, text, marker, shapes, table
+  case brush, selector, eraser, text, marker, shapes, table, insertSpace
   var title: String {
     switch self {
     case .brush: return "Writer"
     case .marker: return "Highlighter"
+    case .insertSpace: return "Insert Space"
     default: return rawValue.capitalized
     }
   }
@@ -494,6 +496,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
   private var previewStart = 0
   private var inkBounds = CGRect.null
   private var lastErase: CGPoint?
+  private var spaceGap: CGFloat?
   private var gestureOrigin: CGPoint?
   private var tapText: NoteObject?
   private(set) var formatCell: Int?
@@ -586,6 +589,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
       switch effectiveTool {
       case .brush, .marker: cursor = Self.penCursor
       case .eraser: cursor = Self.createCursor(diameter: preferences.eraserDiameter, ring: true)
+      case .insertSpace: cursor = .resizeUpDown
       case .shapes, .table: cursor = .crosshair
       case .selector: cursor = .arrow
       case .text: cursor = .iBeam
@@ -656,10 +660,16 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
           originalScale: notebook.originalPDFScale == true, context: context)
       }
     }
-    for object in notebook.objects
-    where (object.id != editing?.object.id || cellEdit != nil) && object.frame.intersects(dirtyRect)
-    {
-      renderer.draw(object, context: context)
+    for object in notebook.objects where object.id != editing?.object.id || cellEdit != nil {
+      if let gap = spaceGap, gap > 0, let cut = gestureOrigin, object.frame.minY >= cut.y {
+        guard object.frame.offsetBy(dx: 0, dy: gap).intersects(dirtyRect) else { continue }
+        context.saveGState()
+        context.translateBy(x: 0, y: gap)
+        renderer.draw(object, context: context)
+        context.restoreGState()
+      } else if object.frame.intersects(dirtyRect) {
+        renderer.draw(object, context: context)
+      }
     }
     if let inkColor, inkBounds.insetBy(dx: -1, dy: -1).intersects(dirtyRect) {
       context.saveGState()
@@ -706,6 +716,14 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
       context.setStrokeColor(NSColor.systemOrange.cgColor)
       context.setLineWidth(1 / scale)
       context.stroke(f)
+    }
+    if let gap = spaceGap, let start = gestureOrigin {
+      let band = CGRect(x: 0, y: start.y, width: paperSize.width, height: gap)
+      let guide = NSColor.systemTeal
+      context.setFillColor(guide.withAlphaComponent(0.12).cgColor)
+      context.fill(band)
+      context.setFillColor(guide.cgColor)
+      context.fill(CGRect(x: 0, y: band.maxY, width: band.width, height: 1.5 / scale))
     }
     drawSelection(context)
     context.setStrokeColor(NSColor.systemPink.withAlphaComponent(0.85).cgColor)
@@ -853,6 +871,9 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
     }
     gestureOrigin = point
     switch effectiveTool {
+    case .insertSpace:
+      spaceGap = 0
+      needsDisplay = true
     case .brush, .marker:
       liveSegments.removeAll(keepingCapacity: true)
       previewStart = 0
@@ -905,7 +926,10 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
 
   func updateGesture(with event: NSEvent, location: CGPoint? = nil) {
     let point = location ?? convert(event.locationInWindow, from: nil)
-    if drawingBlock {
+    if spaceGap != nil, let start = gestureOrigin {
+      let gap = insertionGap(from: start.y, to: point.y)
+      if spaceGap != gap { spaceGap = gap; needsDisplay = true }
+    } else if drawingBlock {
       updateBlock(to: point, shift: event.modifierFlags.contains(.shift))
     } else if inkColor != nil {
       appendInk(event, location: point)
@@ -937,8 +961,28 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
     }
   }
 
+  private func insertionGap(from start: CGFloat, to end: CGFloat) -> CGFloat {
+    let distance = max(0, end - start)
+    guard distance * scale >= 3 else { return 0 }
+    let page = max(0, Int(floor(start / paperSize.height)))
+    let ruling = notebook.paper(on: page).ruling
+    if ruling == .plain || notebook.sourceIndex(on: page) != nil { return distance }
+    let spacing = ruling == .ruled ? 7 * 72 / 25.4 : paperGrid
+    return (distance / spacing).rounded() * spacing
+  }
+
   func finishContact(at point: CGPoint, event: NSEvent) {
-    if drawingBlock {
+    if spaceGap != nil, let start = gestureOrigin {
+      let gap = insertionGap(from: start.y, to: point.y)
+      if gap > 0, notebook.objects.contains(where: { $0.frame.minY >= start.y }) {
+        let next = notebook.objects.map { object in
+          object.frame.minY >= start.y
+            ? object.transformed(from: .zero, offset: CGPoint(x: 0, y: gap)) : object
+        }
+        didChange(from: notebook.objects, to: next, name: "Insert Space")
+        tool = .brush
+      }
+    } else if drawingBlock {
       updateBlock(to: point, shift: event.modifierFlags.contains(.shift))
     } else if inkColor != nil {
       appendInk(event, location: point, isLift: true)
@@ -961,6 +1005,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
   }
 
   func finishGesture() {
+    if spaceGap != nil { spaceGap = nil; needsDisplay = true }
     if drawingBlock {
       drawingBlock = false
       if let o = blockPreview {

@@ -227,10 +227,10 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     let extra: [(NoteTool, String, String)] = [
       (.marker, "highlighter", "Highlighter"), (.shapes, "square.on.circle", "Shapes"),
       (.table, "tablecells", "Table"),
+      (.insertSpace, "arrow.up.and.down.text.horizontal", "Insert Space"),
     ]
-    let extraButtons = extra.enumerated().map { index, item -> ChromeButton in
+    let extraButtons = extra.map { item -> ChromeButton in
       let b = ChromeButton(symbol: item.1, style: .choice, target: self, action: #selector(extraTool(_:)))
-      b.tag = index
       b.setAccessibilityLabel(item.2)
       b.toolTip = item.2
       toolButtons[item.0] = b
@@ -844,16 +844,18 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
   @objc func fitWidth(_ sender: Any?) { setZoom(1) }
 
   @objc private func extraTool(_ sender: NSButton) {
-    activate([.marker, .shapes, .table][sender.tag], sender: sender)
+    if let tool = toolButtons.first(where: { $0.value === sender })?.key { activate(tool, sender: sender) }
   }
   @objc func brushTool(_ sender: Any?) { activate(.brush, sender: sender) }
   @objc func selectorTool(_ sender: Any?) { activate(.selector, sender: sender) }
   @objc func eraserTool(_ sender: Any?) { activate(.eraser, sender: sender) }
   @objc func textTool(_ sender: Any?) { activate(.text, sender: sender) }
+  @objc func insertSpaceTool(_ sender: Any?) { activate(.insertSpace, sender: sender) }
   private func activate(_ tool: NoteTool, sender: Any?) {
     canvas.chooseTool(tool)
     guard sender != nil, let button = toolButtons[tool] else { return }
     settingsPopover?.performClose(nil)
+    guard tool != .insertSpace else { return }
     let panel = ToolOptionsController(tool: tool, canvas: canvas)
     panel.didInsert = { [weak self] in self?.settingsPopover?.performClose(nil) }
     panel.didRestore = { [weak self, weak button] in self?.activate(tool, sender: button) }

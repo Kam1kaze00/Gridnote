@@ -117,7 +117,7 @@ const assert = require("node:assert/strict");
       });
       assert(await fits(), label + " panel fits the viewport");
     }
-    for (const control of await page.locator("#toolset button").all()) {
+    for (const control of await page.locator('#toolset button[aria-controls="popover"]').all()) {
       await control.click();
       await fitsPanel(await control.getAttribute("id"));
       await page.keyboard.press("Escape");
