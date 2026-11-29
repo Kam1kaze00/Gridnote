@@ -1,6 +1,5 @@
 const { chromium } = require("playwright"),
-  assert = require("node:assert/strict"),
-  path = require("node:path");
+  assert = require("node:assert/strict");
 (async () => {
   const browser = await chromium.launch({
     executablePath: process.env.BROWSER_BIN,

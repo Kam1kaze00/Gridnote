@@ -414,7 +414,7 @@ async function finishOutgoingNotebook() {
   // A picker or paste belongs to the notebook where the files were accepted.
   // The old page stays editable until both its imports and its last edit are saved.
   do {
-    if (pendingImageImports.size) await Promise.allSettled([...pendingImageImports]);
+    if (pendingImageImports.size) await Promise.allSettled(pendingImageImports);
     finishText();
     finishGesture();
     recordView(true);
