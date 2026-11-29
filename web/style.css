@@ -917,3 +917,6 @@ header { border-bottom: 1px solid #30383d; gap: 6px; }
   header #files { flex: 1; }
   header button:not(#files) { flex-shrink: 0; }
 }
+
+.update-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.update-actions a { color: #96dfd1; padding-block: 6px; }

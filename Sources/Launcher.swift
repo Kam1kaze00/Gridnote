@@ -60,12 +60,13 @@ final class LauncherController: NSWindowController, WKScriptMessageHandler, NSWi
   }
   func installMenus() {
     let bar = NSMenu()
-    for name in ["Gridnote", "File", "Edit", "Window"] {
+    for name in ["Gridnote", "File", "Edit", "Window", "Help"] {
       let menu = NSMenu(title: name), top = NSMenuItem()
       top.submenu = menu; bar.addItem(top)
       switch name {
       case "Gridnote":
         menu.addItem(withTitle: "About Gridnote", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        ReleaseUpdates.shared.addCommand(to: menu)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Gridnote", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
       case "File":
@@ -75,6 +76,9 @@ final class LauncherController: NSWindowController, WKScriptMessageHandler, NSWi
       case "Edit":
         menu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         menu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+      case "Help":
+        menu.addItem(withTitle: "Gridnote Guide", action: #selector(NSApplication.quickGuide(_:)), keyEquivalent: "").target = NSApp
+        NSApp.helpMenu = menu
       default: NSApp.windowsMenu = menu
       }
     }

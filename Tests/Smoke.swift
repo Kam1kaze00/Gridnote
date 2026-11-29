@@ -365,6 +365,14 @@ import WebKit
     owner.window?.makeFirstResponder(canvas)
   }
   static func main() throws {
+    let stable = PublishedRelease(tag_name: "v1.10.0", draft: false, prerelease: false)
+    expect(stable.compare(to: "1.9.9") == .orderedDescending &&
+      stable.compare(to: "1.10") == .orderedSame && stable.compare(to: "2.0") == .orderedAscending,
+      "release checks compare all three numeric components")
+    expect(PublishedRelease(tag_name: "v1.11", draft: true, prerelease: false).compare(to: "1.10") == nil &&
+      PublishedRelease(tag_name: "v1.11", draft: false, prerelease: true).compare(to: "1.10") == nil &&
+      PublishedRelease(tag_name: "v1.11-rc1", draft: false, prerelease: false).compare(to: "1.10") == nil,
+      "only a valid stable public version is offered")
     _ = NSApplication.shared
     NSApp.setActivationPolicy(.regular)
     let qa = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
@@ -407,9 +415,17 @@ import WebKit
     let win = owner.window!
     let canvas = owner.canvas
     GridnoteDelegate.installMenus(owner)
+    func hasUpdateAndGuideCommands() -> Bool {
+      let menus = NSApp.mainMenu?.items.compactMap(\.submenu) ?? []
+      return menus.contains { $0.item(withTitle: "Check for Updates…")?.target === ReleaseUpdates.shared }
+        && menus.contains { $0.item(withTitle: "Gridnote Guide")?.target === NSApp }
+    }
+    expect(hasUpdateAndGuideCommands(), "editor offers the update check and local guide")
     NSApp.finishLaunching()
     var launchAction = ""
     let launchController = LauncherController(last: directory.appendingPathComponent("Example.gridnote")) { action, _ in launchAction = action }
+    launchController.installMenus()
+    expect(hasUpdateAndGuideCommands(), "launcher offers the update check and local guide")
     launchController.showWindow(nil)
     let launchWeb = launchController.window!.contentView as! WKWebView
     var fits = false
@@ -430,6 +446,7 @@ import WebKit
     for _ in 0..<100 where launchAction.isEmpty { pump(0.06) }
     expect(launchAction == "continue", "standalone Mac launcher continues only on request")
     launchController.dismiss()
+    GridnoteDelegate.installMenus(owner)
     win.setFrame(CGRect(x: 60, y: 40, width: 1024, height: 700), display: true)
     NSApp.activate(ignoringOtherApps: true)
     owner.showWindow(nil)
