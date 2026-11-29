@@ -18,8 +18,27 @@
       find("new").classList.toggle("start-primary", !available);
     }
     recent(options.lastName, options.hasLast);
-    for (const action of ["new", "open", "continue"])
-      find(action).onclick = () => options.start(action);
+    for (const action of ["new", "open", "continue"]) {
+      const control = find(action);
+      // Act on the completed touch. WebKit can discard its later synthetic click
+      // while a WKWebView is becoming active. Keep click for keyboard, mouse and VoiceOver.
+      let start;
+      control.addEventListener("touchstart", event => {
+        const finger = event.touches[0];
+        start = event.touches.length === 1 ? [finger.clientX, finger.clientY] : null;
+      }, { passive: true });
+      control.addEventListener("touchcancel", () => { start = null; });
+      control.addEventListener("touchend", event => {
+        const finger = event.changedTouches[0], origin = start;
+        start = null;
+        if (!origin || event.touches.length || !event.cancelable || !finger ||
+            Math.hypot(finger.clientX - origin[0], finger.clientY - origin[1]) > 8 ||
+            !control.contains(document.elementFromPoint(finger.clientX, finger.clientY))) return;
+        event.preventDefault();
+        options.start(action);
+      }, { passive: false });
+      control.onclick = () => options.start(action);
+    }
     return { recent };
   }
   global.GridnoteLauncher = { mount };

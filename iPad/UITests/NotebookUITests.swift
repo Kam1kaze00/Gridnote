@@ -4,10 +4,15 @@ final class NotebookUITests: XCTestCase {
     func testOfflineLectureWorkflow() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        if app.state != .runningForeground { app.launch() }
+        XCUIDevice.shared.orientation = .portrait
+        app.launch()
         let create = app.buttons["New notebook"].firstMatch
         XCTAssertTrue(create.waitForExistence(timeout: 45), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Ready offline"].firstMatch.waitForExistence(timeout: 15))
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            app.state == .runningForeground && create.isHittable
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 20), .completed)
         create.tap()
         let menu = app.buttons["Notebook menu"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 30), app.debugDescription)
