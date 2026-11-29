@@ -17,7 +17,7 @@ Paste an exercise, work through it with a pen, and share the finished pages as a
 
 The launcher offers **Continue notebook**, **New notebook** and **Open file**. The first time you use Gridnote, choose New or open an existing notebook or PDF. On a tablet, wait for **Ready offline** before disconnecting.
 
-![Compact Mac launcher with the original logo, notebook actions and detected Wacom tablet](docs/images/launcher.png)
+![Gridnote launcher with Continue notebook, New notebook and Open file](docs/images/launcher.png)
 
 ## Work on a page
 

@@ -238,7 +238,6 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     }
     let left = chromeStack(
       [brush, selector, eraser, text] + extraButtons, spacing: 4)
-    add(left, to: toolbar)
 
     colorButtons = InkColor.colors.enumerated().map { index, item in
       let button = ChromeButton(target: self, action: #selector(pickColor(_:)))
@@ -263,14 +262,16 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     optionsButton = settings
     settings.setAccessibilityLabel("Writing device and pen settings")
     settings.toolTip = "Writing device and scroll speed"
-    let right = chromeStack([palette, paletteButton, separator(), image, settings], spacing: 5)
+    let writing = chromeStack([left, separator(), palette, paletteButton], spacing: 6)
+    add(writing, to: toolbar)
+    let right = chromeStack([image, settings], spacing: 5)
     add(right, to: toolbar)
     NSLayoutConstraint.activate([
-      left.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 13),
-      left.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
+      writing.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 13),
+      writing.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
       right.centerYAnchor.constraint(equalTo: toolbar.centerYAnchor),
       right.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor, constant: -13),
-      left.trailingAnchor.constraint(lessThanOrEqualTo: right.leadingAnchor, constant: -8),
+      writing.trailingAnchor.constraint(lessThanOrEqualTo: right.leadingAnchor, constant: -8),
     ])
   }
 
@@ -883,7 +884,7 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     if !pagesSidebar.isHidden { pagesSidebar.update(canvas.notebook, current: page) }
     solveButton?.isEnabled = canvas.active && solveButton.caption != "Scanning…"
     solveButton?.selected = !canvas.studyProblems.isEmpty
-    let compact = (window?.frame.width ?? 1000) < 900
+    let compact = (window?.frame.width ?? 1000) < 850
     for (tool, button) in toolButtons {
       let appearance = preferences.toolAppearance(tool)
       if button.symbol != appearance.symbol { button.symbol = appearance.symbol }

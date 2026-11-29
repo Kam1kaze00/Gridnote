@@ -30,22 +30,21 @@
     </header>
     <nav id="tools" aria-label="Notebook tools" hidden>
       <div class="group" id="toolset"></div>
-      <div class="spacer"></div>
+      <i class="tool-divider" aria-hidden="true"></i>
       <div id="inks" class="group"></div>
       <button
         id="palette"
         aria-label="Toggle color palette"
         title="Color palette"
       >
-        ◉</button
-      ><button id="addimage" aria-label="Import image" title="Import image">
-        ▧</button
-      ><button
-        id="settings"
-        aria-label="Writing device and settings"
-        title="Writing device and settings"
-      >
-        ☷
+        <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/tools.svg#palette"/></svg>
+      </button>
+      <div class="spacer"></div>
+      <button id="addimage" aria-label="Import image" title="Import image">
+        <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/tools.svg#photo"/></svg>
+      </button>
+      <button id="settings" aria-label="Writing device and settings" title="Writing device and settings">
+        <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/tools.svg#settings"/></svg>
       </button>
     </nav>
     <main id="welcome" class="launcher-host"></main>
@@ -108,14 +107,14 @@
       ><i></i><button id="paper">A4 · Grid ⌄</button
       ><button id="clear-page-writing" aria-label="Clear writing on this page"
         title="Clear Writer strokes on this page. Use Undo to restore them.">Clear Writing</button
-      ><button id="undo" title="Undo" aria-label="Undo">↶</button
-      ><button id="redo" title="Redo" aria-label="Redo">↷</button>
+      ><button id="undo" title="Undo" aria-label="Undo"><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/tools.svg#undo"/></svg></button
+      ><button id="redo" title="Redo" aria-label="Redo"><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/tools.svg#redo"/></svg></button>
       </div>
       <button id="selection" hidden>Selection</button>
       <div class="footer-zoom">
-      <button id="zoomout" aria-label="Zoom out">−</button
+      <button id="zoomout" aria-label="Zoom out"><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/tools.svg#minus"/></svg></button
       ><span id="zoom">100%</span
-      ><button id="zoomin" aria-label="Zoom in">＋</button
+      ><button id="zoomin" aria-label="Zoom in"><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/tools.svg#plus"/></svg></button
       ><button id="fit">Fit Width</button></div>
     </footer>
     <section id="popover" role="dialog" tabindex="-1" aria-labelledby="popover-heading" hidden></section>

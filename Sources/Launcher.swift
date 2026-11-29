@@ -4,11 +4,12 @@ import WebKit
 
 final class LauncherController: NSWindowController, WKScriptMessageHandler, NSWindowDelegate {
   private static let cardWidth: CGFloat = 428
-  private var cardHeight: CGFloat = 224
+  private var cardHeight: CGFloat
   private let start: (String, URL?) -> Void
   private var web: WKWebView!
-  init(preferences: PenPreferences, last: URL?, start: @escaping (String, URL?) -> Void) {
+  init(last: URL?, start: @escaping (String, URL?) -> Void) {
     self.start = start
+    cardHeight = last == nil ? 128 : 196
     let width = min(Self.cardWidth, NSScreen.main?.visibleFrame.width ?? Self.cardWidth)
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: cardHeight),
       styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
@@ -20,7 +21,6 @@ final class LauncherController: NSWindowController, WKScriptMessageHandler, NSWi
     window.delegate = self
     let config = WKWebViewConfiguration()
     let options: [String: Any] = [
-      "device": preferences.deviceDescription,
       "lastName": last?.deletingPathExtension().lastPathComponent ?? "", "hasLast": last != nil]
     if let data = try? JSONSerialization.data(withJSONObject: options),
        let json = String(data: data, encoding: .utf8) {

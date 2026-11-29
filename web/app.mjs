@@ -93,6 +93,7 @@ const view = $("view"),
   editor = $("editor"),
   pop = $("popover"),
   ctx = sheet.getContext("2d");
+const compactPalette = matchMedia("(max-width: 650px), (pointer: coarse) and (max-width: 980px)");
 const toolNames = {
   brush: ["Writer", "Q"],
   selector: ["Selector", "W"],
@@ -595,8 +596,19 @@ function refresh() {
   $("zoom").textContent = Math.round(zoom * 100) + "%";
   $("zoomout").disabled = zoom <= 1.001;
   $("zoomin").disabled = zoom >= 3.999;
-  $("inks").hidden = !prefs.palette;
-  $("palette").setAttribute("aria-pressed", String(prefs.palette));
+  $("inks").hidden = compactPalette.matches || !prefs.palette;
+  const palette = $("palette");
+  if (compactPalette.matches) {
+    palette.removeAttribute("aria-pressed");
+    palette.setAttribute("aria-label", "Ink colors");
+    palette.setAttribute("aria-expanded", String(popupKind === "ink"));
+    palette.setAttribute("aria-controls", "popover");
+  } else {
+    palette.removeAttribute("aria-expanded");
+    palette.removeAttribute("aria-controls");
+    palette.setAttribute("aria-label", "Toggle color palette");
+    palette.setAttribute("aria-pressed", String(prefs.palette));
+  }
   const textInk = tool === "text" ? inks.findIndex(c => rgb(c) === rgb(currentFormat(false).color)) : prefs.textInk;
   for (const [i, b] of [...$("inks").children].entries()) {
     const marker = tool === "marker";
@@ -3377,7 +3389,10 @@ for (const [id, [label, key]] of Object.entries(toolNames)) {
   const name = $el("span", label);
   name.className = "tool-name";
   b.append(mark, name);
-  if (key) b.append($el("kbd", key));
+  if (key) {
+    b.append($el("kbd", key));
+    b.setAttribute("aria-keyshortcuts", key);
+  }
   $("toolset").append(b);
 }
 for (const trigger of [ ...$("toolset").querySelectorAll("button:not(#tool-insertSpace)"), ...["files", "settings", "paper", "selection", "addimage"].map($) ]) {
@@ -3402,7 +3417,7 @@ for (const [i, c] of inks.entries()) {
   $("inks").append(b);
 }
 $("palette").onclick = () => {
-  if (innerWidth <= 650) openPop($("palette"), "ink", "Ink color", penColors);
+  if (compactPalette.matches) openPop($("palette"), "ink", "Ink color", () => penColors(returnFromOptions));
   else {
     setting("palette", !settings().palette);
     refresh();
@@ -3467,15 +3482,10 @@ $("pdfnext").onclick = () => {
 };
 grainReady.then(backgroundReady);
 const launcher = globalThis.GridnoteLauncher.mount($("welcome"), {
-  device: mobileSurface ? "" : deviceLabel(),
   start: action => run(() => enterFromLauncher(action)),
 });
-const detectedLabel = $("detected-device");
-detectedLabel.hidden = mobileSurface;
-detectedLabel.textContent = deviceLabel();
 function refreshDetection() {
   detectHardware().then(() => {
-    detectedLabel.textContent = deviceLabel();
     if (book) refresh();
   });
 }

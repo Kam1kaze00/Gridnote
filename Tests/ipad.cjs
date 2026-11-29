@@ -13,7 +13,7 @@ const assert = require("node:assert/strict");
       errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(process.env.GRIDNOTE_URL || "http://127.0.0.1:8793/");
-    assert(!(await page.locator("#detected-device").isVisible()));
+    assert.equal(await page.locator("#detected-device").count(), 0);
     await page.tap("#new");
     const sheet = page.locator("#sheet");
     async function ptr(type, id, pointerType, x, y, pressure = 0.55) {

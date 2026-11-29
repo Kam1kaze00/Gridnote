@@ -8,7 +8,7 @@
         <button id="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New notebook</button>
         <button id="open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a1 1 0 0 1 1-1h6l2 3h8v3M3 19l3-8h16l-3 8z"/></svg>Open file…</button>
       </div>
-      <p id="detected-device" hidden></p><small id="offline-status" role="status"></small>
+      <small id="offline-status" role="status"></small>
     </section>`;
     const find = (id) => host.querySelector("#" + id);
     const resume = find("continue");
@@ -20,9 +20,6 @@
     recent(options.lastName, options.hasLast);
     for (const action of ["new", "open", "continue"])
       find(action).onclick = () => options.start(action);
-    const device = find("detected-device");
-    device.textContent = options.device || "";
-    device.hidden = !device.textContent;
     return { recent };
   }
   global.GridnoteLauncher = { mount };

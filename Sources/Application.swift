@@ -20,8 +20,7 @@ final class GridnoteDelegate: NSObject, NSApplicationDelegate {
     if let launcher { launcher.showWindow(nil); launcher.window?.makeKeyAndOrderFront(nil); return }
     guard notebook?.checkpoint() != false else { return }
     let last = notebook?.notebookURL ?? (try? storage.loadSession())?.lastNotebook
-    preferences.detectDevice()
-    let screen = LauncherController(preferences: preferences, last: last) { [weak self] action, url in
+    let screen = LauncherController(last: last) { [weak self] action, url in
       self?.start(action, url)
     }
     launcher = screen

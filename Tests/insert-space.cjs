@@ -12,7 +12,17 @@ const waitForStoredValue = require("./wait-for-storage.cjs");
     const compact = await browser.newPage({viewport: {width: 900, height: 700}});
     await compact.goto(process.env.GRIDNOTE_URL);
     await compact.click("#new");
-    assert(await compact.locator("#tool-brush kbd").isHidden(), "compact desktop toolbar leaves each icon its own hit area");
+    for (const key of ["q", "w", "e", "r"]) {
+      const button = compact.locator('[aria-keyshortcuts="' + key.toUpperCase() + '"]');
+      const badge = await button.locator("kbd").boundingBox(), icon = await button.locator("svg").boundingBox();
+      const box = await button.boundingBox();
+      assert(badge && icon && icon.x >= box.x && badge.x + badge.width <= box.x + box.width,
+        "each visible shortcut and icon fits inside its own button");
+      await compact.keyboard.press(key);
+      assert.equal(await button.getAttribute("aria-pressed"), "true");
+    }
+    await compact.setViewportSize({width: 700, height: 700});
+    assert(await compact.locator("#tool-brush kbd").isHidden());
     await compact.close();
     const page = await browser.newPage({viewport: {width: 820, height: 1000}, hasTouch: true});
     await page.goto(process.env.GRIDNOTE_URL);

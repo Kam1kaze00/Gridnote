@@ -387,9 +387,7 @@ hr {
   nav {
     gap: 2px;
   }
-  nav kbd {
-    display: none;
-  }
+
 }
 @media (max-width: 650px) {
   header {
@@ -619,31 +617,34 @@ footer #selection {
 #tool-table .tool-name {
   display: none;
 }
-@media (max-width: 900px) {
-  #toolset button .glyph {
-    display: inline;
-  }
-  #toolset .tool-name,
-  #toolset kbd {
-    display: none;
-  }
-  #toolset button {
-    width: 28px;
-    padding: 4px 1px;
-  }
-  #tools {
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  #toolset {
-    flex-shrink: 0;
-  }
-  #toolset .glyph {
-    font-size: 17px;
-  }
-  #tools button {
-    flex-shrink: 0;
-  }
+#toolset button { min-width: 34px; min-height: 34px; gap: 6px; padding: 4px 7px; }
+#toolset kbd {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid #52616a;
+  border-radius: 4px;
+  background: transparent;
+  color: #c2cdd0;
+  font: 550 11px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+#toolset button[aria-pressed="true"] kbd { color: #163f38; border-color: #438e80; }
+#tools .tool-divider { flex: 0 0 1px; margin-inline: 3px; }
+#tools > button { width: 34px; height: 34px; padding: 0; }
+.control-icon { width: 18px; height: 18px; display: block; flex: none; }
+#bottom button:has(.control-icon) { display: inline-grid; place-items: center; padding: 0; width: 28px; }
+#bottom .control-icon { width: 16px; height: 16px; }
+@media (max-width: 879px) {
+  #toolset kbd { display: none; }
+}
+@media (max-width: 799px) {
+  #toolset .tool-name { display: none; }
+  #toolset button { padding-inline: 4px; }
+}
+@media (pointer: coarse) and (max-width: 879px) {
+  #toolset .tool-name { display: none; }
 }
 
 #popover textarea {
@@ -778,7 +779,7 @@ footer #selection {
 }
 
 
-#toolset .glyph { display: inline-block; width: 16px; height: 16px; flex: 0 0 16px; }
+#toolset .glyph { display: block; width: 19px; height: 19px; flex: 0 0 19px; }
 
 
 body.launching > header,body.launching > nav,body.launching #stage,body.launching #bottom {display:none}
@@ -795,7 +796,8 @@ body.launching > header,body.launching > nav,body.launching #stage,body.launchin
 @media(max-width:410px){#bottom{padding-block:2px}.footer-pages,.footer-zoom{column-gap:1px}}
 
 #tools{overflow-x:auto;scrollbar-width:thin}
-#toolset,#tools>button,#inks{flex-shrink:0}
+#tools > button, #inks, #toolset > button { flex-shrink: 0; }
+#toolset { min-width: 0; overflow-x: auto; scrollbar-width: none; padding-block: 2px; }
 
 #popover .type-controls {
   display: flex;

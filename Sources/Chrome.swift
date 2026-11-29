@@ -69,7 +69,7 @@ final class ChromeButton: NSButton {
   private var hover = false
   private var tracking: NSTrackingArea?
   private var regularFont: NSFont { NSFont.systemFont(ofSize: 12, weight: .medium) }
-  private var keyFont: NSFont { NSFont.systemFont(ofSize: 9, weight: .medium) }
+  private var keyFont: NSFont { NSFont.monospacedSystemFont(ofSize: 10, weight: .medium) }
 
   init(
     _ caption: String = "", symbol: String? = nil, shortcut: String? = nil,
@@ -95,10 +95,12 @@ final class ChromeButton: NSButton {
     if !caption.isEmpty { setAccessibilityLabel(caption) }
   }
 
+  private var symbolSide: CGFloat { style == .choice ? 17 : 15 }
+  private var iconWidth: CGFloat { symbol == nil ? 0 : symbolSide + (caption.isEmpty ? 0 : 5) }
+  private var badgeWidth: CGFloat { shortcut == nil || caption.isEmpty ? 0 : 22 }
+
   override var intrinsicContentSize: NSSize {
     let width = (caption as NSString).size(withAttributes: [.font: regularFont]).width
-    let iconWidth: CGFloat = symbol == nil ? 0 : (caption.isEmpty ? 14 : 20)
-    let badgeWidth: CGFloat = shortcut == nil ? 0 : 21
     return CGSize(
       width: controlWidth ?? max(31, ceil(width + iconWidth + badgeWidth + 18)),
       height: controlHeight)
@@ -167,8 +169,6 @@ final class ChromeButton: NSButton {
       .font: regularFont, .foregroundColor: foreground,
     ]
     let titleSize = (caption as NSString).size(withAttributes: titleAttributes)
-    let iconWidth: CGFloat = symbol == nil ? 0 : (caption.isEmpty ? 14 : 20)
-    let badgeWidth: CGFloat = shortcut == nil ? 0 : 21
     var x = max(5, (bounds.width - titleSize.width - iconWidth - badgeWidth) / 2)
     if let symbol,
       let image = (NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
@@ -177,8 +177,10 @@ final class ChromeButton: NSButton {
           NSImage.SymbolConfiguration(pointSize: 12, weight: .medium).applying(
             .init(paletteColors: [foreground])))
     {
-      let size: CGFloat = 14
-      image.draw(in: CGRect(x: x, y: bounds.midY - size/2, width: size, height: size))
+      let factor = symbolSide / max(1, max(image.size.width, image.size.height))
+      let size = CGSize(width: image.size.width * factor, height: image.size.height * factor)
+      image.draw(in: CGRect(x: x + (symbolSide - size.width) / 2, y: bounds.midY - size.height / 2,
+        width: size.width, height: size.height))
       x += iconWidth
     }
     if !caption.isEmpty {
@@ -186,19 +188,20 @@ final class ChromeButton: NSButton {
         at: CGPoint(x: x, y: (bounds.height - titleSize.height) / 2),
         withAttributes: titleAttributes)
     }
-    if let shortcut {
+    if let shortcut, badgeWidth > 0 {
       let attrs: [NSAttributedString.Key: Any] = [
-        .font: keyFont, .foregroundColor: selected ? appAccent : chromeMuted,
+        .font: keyFont, .foregroundColor: accentFill ? chromeBackground : chromeMuted,
       ]
       let keySize = (shortcut as NSString).size(withAttributes: attrs)
       let inset = x + titleSize.width + 5
       let tag = NSBezierPath(
-        roundedRect: CGRect(x: inset, y: bounds.midY - 7, width: 14, height: 14), xRadius: 3,
+        roundedRect: CGRect(x: inset, y: bounds.midY - 8, width: 16, height: 16), xRadius: 3,
         yRadius: 3)
-      chromeBorder.withAlphaComponent(0.9).setFill()
-      tag.fill()
+      (accentFill ? chromeBackground : chromeMuted).withAlphaComponent(0.45).setStroke()
+      tag.lineWidth = 0.8
+      tag.stroke()
       (shortcut as NSString).draw(
-        at: CGPoint(x: inset + (14 - keySize.width) / 2, y: bounds.midY - keySize.height / 2),
+        at: CGPoint(x: inset + (16 - keySize.width) / 2, y: bounds.midY - keySize.height / 2),
         withAttributes: attrs)
     }
   }

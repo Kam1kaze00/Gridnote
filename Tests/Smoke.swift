@@ -409,7 +409,7 @@ import WebKit
     GridnoteDelegate.installMenus(owner)
     NSApp.finishLaunching()
     var launchAction = ""
-    let launchController = LauncherController(preferences: preferences, last: directory.appendingPathComponent("Example.gridnote")) { action, _ in launchAction = action }
+    let launchController = LauncherController(last: directory.appendingPathComponent("Example.gridnote")) { action, _ in launchAction = action }
     launchController.showWindow(nil)
     let launchWeb = launchController.window!.contentView as! WKWebView
     var fits = false
@@ -420,6 +420,7 @@ import WebKit
           const card = document.querySelector(".start-card")?.getBoundingClientRect();
           return !!card && card.x === 0 && card.y === 0 && Math.abs(card.width - innerWidth) < 1
             && Math.abs(card.height - innerHeight) <= 1
+            && !document.querySelector("#detected-device")
             && document.querySelector("#continue small")?.textContent === "Example";
         })()
         """) { result, _ in fits = result as? Bool == true }

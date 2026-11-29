@@ -29,6 +29,7 @@ const assert = require("node:assert/strict");
         Math.abs(bounds.x - (w - bounds.x - bounds.width)) <= 1,
         "launcher fits and is centered at " + w + ": " + JSON.stringify(bounds));
     }
+    assert.equal(await page.locator("#detected-device").count(), 0);
     await page.click("#new");
     await page.waitForSelector("#sheet");
     await page.click("#page");
