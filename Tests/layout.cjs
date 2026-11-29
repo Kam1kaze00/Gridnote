@@ -108,6 +108,19 @@ const assert = require("node:assert/strict");
     }
     await page.click("#page");
     await page.setViewportSize({ width: 390, height: 844 });
+    const tools = page.getByRole("toolbar", { name: "Writing tools" });
+    await page.locator("#tool-brush").focus();
+    await page.keyboard.press("End");
+    assert(await page.locator("#tool-insertSpace").evaluate(el => el === document.activeElement));
+    await page.keyboard.press("ArrowRight");
+    assert(await page.locator("#tool-brush").evaluate(el => el === document.activeElement));
+    assert.equal(await tools.locator('[tabindex="0"]').count(), 1);
+    await page.keyboard.press("End");
+    await page.keyboard.press("q");
+    assert(await page.locator("#tool-brush").evaluate(el => {
+      const b = el.getBoundingClientRect(), bar = el.parentElement.getBoundingClientRect();
+      return b.left >= bar.left - 1 && b.right <= bar.right + 1;
+    }), "a keyboard tool change reveals the active icon in the compact toolbar");
     async function fitsPanel(label) {
       const panel = page.locator("#popover");
       await panel.waitFor();
@@ -129,6 +142,7 @@ const assert = require("node:assert/strict");
     for (let i = 1; i < 6; i++) {
       await page.getByRole("button", {name:"Insert page after"}).click();
     }
+    await page.locator(".page-list").evaluate(list => { list.scrollTop = 0; });
     await page.getByRole("button", {name:"Go to page 1",exact:true}).click();
     await page.waitForFunction(() => document.querySelectorAll(".page-thumb canvas[width='150']").length === 6);
     await page.evaluate(() => { window.beforeThumbs = [...document.querySelectorAll(".page-thumb canvas")]; });

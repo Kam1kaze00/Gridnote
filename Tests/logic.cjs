@@ -35,6 +35,109 @@ async function lastPage(page) {
   await page.getByRole("button", { name: "Go to page 2", exact: true }).waitFor();
 }
 
+async function interruptedErase(page) {
+  await page.click("#new");
+  const sheet = page.locator("#sheet"), box = await sheet.boundingBox();
+  const x = box.x + 82, y = box.y + 98;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 80, y);
+  await page.mouse.up();
+  await page.keyboard.press("e");
+  await page.mouse.move(x + 40, y);
+  await page.mouse.down();
+  await sheet.dispatchEvent("pointercancel", { pointerType: "mouse", pointerId: 1 });
+  await page.mouse.up();
+  await page.click("#saved");
+  const objects = await page.evaluate(async () => {
+    const s = await import("./store.mjs");
+    return (await s.loadRecord(await s.loadState("last"))).book.objects;
+  });
+  assert.equal(objects.length, 1);
+  assert(objects[0].content.ink);
+  await page.click("#undo");
+  assert(await page.locator("#undo").isDisabled(), "canceling an erase adds no undo step");
+}
+
+async function pageEdgeInk(page) {
+  const result = await page.evaluate(async () => {
+    const { blank, arrangedPages, H, pageCount, inks, makeInk, transform } = await import("./engine.mjs");
+    const { erasePart } = await import("./eraser.mjs");
+    const { makePDF } = await import("./render.mjs");
+    const original = blank();
+    const points = [{position:[50,H-24],radius:4}, {position:[90,H+1],radius:4}];
+    const across = makeInk(points, inks[0]);
+    const cap = makeInk([{ position: [130,H+2], radius:5 }], inks[0]);
+    original.objects = [across, cap];
+    const left = arrangedPages(original,[0]);
+    const wrongPages = [];
+    for (let n = 1; n <= 60; n++) {
+      const note = blank();
+      note.objects = [makeInk([n*H-12,n*H+10].map(y => ({position:[30,y],radius:3})), inks[0])];
+      const keep = Array.from({length:n}, (_,i) => i);
+      if (pageCount(arrangedPages(note,keep)) !== n) wrongPages.push(n);
+    }
+    const cut = erasePart(left.objects[0], [60,H-24], [60,H-9], 1) || [];
+    const moved = transform(left.objects[1], [0,0], 1, 20, -20);
+    const { PDFDocument } = await import("./vendor/pdf-lib.mjs");
+    const pdf = await PDFDocument.load(await makePDF(left, null));
+    return { wrongPages, pages: pageCount(left), pdf: pdf.getPageCount(), ids: left.objects.map(o => o.id),
+      expected: [across.id, cap.id], cutsStayInside: cut.length > 0 && cut.every(o => o.frame[0][1]+o.frame[1][1] <= H+1e-8),
+      capHeight: moved.frame[1][1] };
+  });
+  assert.deepEqual(result.wrongPages, []);
+  assert.equal(result.pages, 1);
+  assert.equal(result.pdf, 1);
+  assert.deepEqual(result.ids, result.expected);
+  assert(result.cutsStayInside);
+  assert.equal(result.capHeight, 3);
+}
+
+async function backgroundSave(page) {
+  const result = await page.evaluate(async () => {
+    const { saveRecord, lastNotebookInfo, loadRecord } = await import("./store.mjs");
+    const { blank } = await import("./engine.mjs");
+    const a = blank(), b = blank();
+    await saveRecord(a, "Math", null);
+    await saveRecord(b, "Physics", null);
+    await saveRecord({...a, revision: a.revision+1}, "Math late edit", a.revision);
+    return [(await lastNotebookInfo()).title, (await loadRecord(a.id)).title];
+  });
+  assert.deepEqual(result, ["Physics", "Math late edit"]);
+}
+
+async function croppedExercises(page) {
+  const hits = await page.evaluate(async () => {
+    const { blank, inks } = await import("./engine.mjs");
+    const { scanProblems } = await import("./study.mjs");
+    const book = blank();
+    book.objects = [{id: crypto.randomUUID(), frame:[[40,140],[180,40]], layoutFrame:[[40,100],[180,80]],
+      content:{ text:{_0:"", _1:inks[0], _2:12} }, table:{rows:2, columns:1, cells:["a+2=4","b+3=9"]}}];
+    return (await scanProblems(book, null, 0)).found.map(p => p.text);
+  });
+  assert.deepEqual(hits, ["b+3=9"], "a cropped table offers only its visible exercise");
+}
+
+async function thumbnailJump(page) {
+  // Build a long notebook in one import, then add an unused sheet beyond its last thumbnail.
+  const data = await page.evaluate(async () => ({ ...(await import("./engine.mjs")).blank(), minimumPages: 24 }));
+  await page.setInputFiles("#file", {name:"Lecture.gridnote", mimeType:"application/json", buffer: Buffer.from(JSON.stringify(data))});
+  await page.click("#page");
+  await page.locator("#view").evaluate(async el => {
+    const { H, W } = await import("./engine.mjs");
+    el.scrollTop = 24 * H * el.clientWidth / W;
+  });
+  const add = page.getByRole("button", {name: "Add this page", exact:true});
+  await add.click();
+  const current = page.locator('.page-thumb[aria-current="true"]');
+  await current.waitFor();
+  assert.equal(await current.getAttribute("data-page"), "24");
+  assert(await current.evaluate(el => {
+    const row = el.getBoundingClientRect(), list = el.closest(".page-list").getBoundingClientRect();
+    return row.top >= list.top-1 && row.bottom <= list.bottom+1;
+  }));
+}
+
 async function inheritedPaper(page) {
   await page.click("#new");
   await page.click("#paper");
@@ -149,6 +252,10 @@ async function keyboardActions(page) {
   const sheet = await page.locator("#sheet").boundingBox();
   await page.mouse.click(sheet.x + 100, sheet.y + 80);
   await page.fill("#editor", "Saved mid-sentence");
+  await page.locator("#editor").dispatchEvent("keydown", {
+    key:"Escape", code:"Escape", isComposing:true, bubbles:true, cancelable:true,
+  });
+  assert(await page.locator("#editor").isVisible(), "composing text receives Escape before notebook shortcuts");
   const handled = await page.locator("#editor").evaluate(el => !el.dispatchEvent(new KeyboardEvent("keydown", {
     key: "s", code: "KeyS", ctrlKey: true, bubbles: true, cancelable: true,
   })));
@@ -338,7 +445,7 @@ async function backupRecovery(page) {
     engine === "chromium" && process.env.BROWSER_BIN ? { executablePath: process.env.BROWSER_BIN } : {});
   try {
     const failures = [];
-    for (const check of [editHistory, lastPage, inheritedPaper, backupRecovery, editDuringPDFOpen, unusedPage, staleView, keyboardActions, previewClipboard, exportWhileSwitching, imagesWhileSwitching, partialImageImport]) {
+    for (const check of [interruptedErase, pageEdgeInk, backgroundSave, thumbnailJump, croppedExercises, editHistory, lastPage, inheritedPaper, backupRecovery, editDuringPDFOpen, unusedPage, staleView, keyboardActions, previewClipboard, exportWhileSwitching, imagesWhileSwitching, partialImageImport]) {
       const page = await browser.newPage({ viewport: { width: 1024, height: 768 } });
       try {
         await page.goto(process.env.GRIDNOTE_URL);

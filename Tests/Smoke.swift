@@ -552,6 +552,11 @@ import WebKit
       expect(false, "text editor opens")
       return
     }
+    editor.setMarkedText("あ", selectedRange: NSRange(location: 1, length: 0),
+      replacementRange: NSRange(location: NSNotFound, length: 0))
+    expect(editor.hasMarkedText() && key("\u{1b}", 53) != nil && canvas.editor === editor,
+      "Escape is delivered to active text composition")
+    editor.insertText("", replacementRange: editor.markedRange())
     for (char, code): (String, UInt16) in [("q", 12), ("w", 13), ("e", 14), ("r", 15)] {
       guard let e = key(char, code) else {
         expect(false, "canvas swallowed text shortcut")
@@ -1020,6 +1025,39 @@ import WebKit
     expect(
       solve.result("return velocity * time", code: true)?["kind"] as? String == "Code",
       "unfinished code recognized without a main")
+    do {
+      let h = paperSize.height, color = InkColor.colors[0].1
+      let across = NoteObject.ink([
+        InkPoint(position: CGPoint(x: 50, y: h - 24), radius: 4),
+        InkPoint(position: CGPoint(x: 90, y: h + 1), radius: 4)], color: color)!
+      let cap = NoteObject.ink([InkPoint(position: CGPoint(x: 130, y: h + 2), radius: 5)], color: color)!
+      var original = Notebook()
+      original.objects = [across, cap]
+      let left = arrangedPages(original, order: [0])
+      expect(left.usedPages == 1 && left.objects.map(\.id) == [across.id, cap.id]
+        && abs(left.objects[1].frame.height - 3) < 0.000001,
+        "deleting the last page retains the visible ink and exports one sheet")
+      expect((1...60).allSatisfy { page in
+        let edge = CGFloat(page) * h
+        return pagesThrough(edge) == page && pagesThrough(edge + 0.001) == page + 1
+      }, "rounded A4 boundaries cannot introduce a phantom page")
+      let cut = left.objects[0].erasingPart(from: CGPoint(x: 60, y: h - 24),
+        to: CGPoint(x: 60, y: h - 9), radius: 1) ?? []
+      expect(!cut.isEmpty && cut.allSatisfy { $0.frame.maxY <= h },
+        "editing the surviving stroke preserves its page-edge crop")
+    }
+    do {
+      var clipped = table
+      clipped.table = TableGrid(rows: 2, columns: 1, header: false)
+      clipped.table?.cells = ["a+2=4", "b+3=9"]
+      clipped.layoutFrame = CGRect(x: 40, y: 100, width: 180, height: 80)
+      clipped.frame = CGRect(x: 40, y: 140, width: 180, height: 40)
+      var sample = Notebook()
+      sample.objects = [clipped]
+      solve.candidates(sample, page: 0) { hits, _ in
+        expect(hits.map(\.text) == ["b+3=9"], "Solve highlights only visible table exercises")
+      }
+    }
     var pageBook = Notebook()
     pageBook.sourcePages = 3
     pageBook.objects = [

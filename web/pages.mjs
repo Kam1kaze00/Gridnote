@@ -80,7 +80,6 @@ export function pageSidebar(panel, { jump, change }) {
     const key = [document.id, revision, first, last].join("/");
     if (signature !== key) {
       signature = key;
-      rows.style.height = count * 130 + "px";
       for (const [page, row] of visibleRows) {
         if (page < first || page >= last) {
           row.preview = null;
@@ -139,18 +138,18 @@ export function pageSidebar(panel, { jump, change }) {
       }
       return;
     }
+    const previousCount = count;
     if (pdf !== source || (book !== document && book.id === document?.id && book.revision === revision)) signature = "";
     if (book !== document || revision !== book.revision) {
       count = pageCount(book);
       revision = book.revision;
+      rows.style.height = count * 130 + "px";
     }
     const next = page;
-    if (next < count && (scroll || active !== next)) {
-      if (
-        next * 130 < list.scrollTop ||
-        next * 130 + 130 > list.scrollTop + list.clientHeight
-      )
-        list.scrollTop = next * 130;
+    if (next < count && (scroll || !document || document.id !== book.id || active !== next || next >= previousCount)) {
+      const top = next * 130, bottom = top + 130;
+      if (top < list.scrollTop) list.scrollTop = top;
+      else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
     }
     document = book;
     pdf = source;

@@ -49,6 +49,7 @@ import {
 import {
   loadState,
   lastNotebookInfo,
+  rememberNotebook,
   saveState,
   saveRecord,
   loadRecord,
@@ -214,7 +215,8 @@ function updateStatus() {
   b.title = error || "Saved on this device. Click to save now.";
 }
 function snapshot() {
-  let s = book;
+  // Move, resize and erase previews become edits only on release.
+  let s = gesture?.before ? { ...book, objects: gesture.before } : book;
   if (editing?.parent) {
     const cells = [...editing.parent.table.cells];
     cells[editing.cell] = editor.value;
@@ -492,6 +494,7 @@ async function openBook(next, name, { state, storedRevision = null, recovered = 
   });
 }
 const openStored = serializeNotebookSwitch(async (id) => {
+  if (book?.id === id && $("welcome").hidden) return;
   const loaded = await loadRecord(id);
   if (!loaded) throw Error("The notebook is unavailable.");
   let state;
@@ -503,7 +506,8 @@ const openStored = serializeNotebookSwitch(async (id) => {
   if (loaded.recovered) {
     await flush();
     notify("Restored a recent recovery copy.");
-  } else await saveState("last", id);
+  }
+  await rememberNotebook(id, loaded.title);
 });
 const newBook = serializeNotebookSwitch(async () => {
   const notebook = blank();
@@ -957,6 +961,9 @@ function pickTool(id) {
   finishGesture();
   armed = false;
   tool = id;
+  const activeButton = $("tool-" + id);
+  for (const control of activeButton.parentElement.children) control.tabIndex = control === activeButton ? 0 : -1;
+  activeButton.scrollIntoView({ block: "nearest", inline: "nearest" });
   closePop();
   sheet.focus({ preventScroll: true });
   refresh();
@@ -1441,6 +1448,19 @@ function finishGesture(p) {
   }
   recordView();
 }
+function cancelGesture(keepInk) {
+  if (!gesture) return;
+  if (keepInk && gesture.type === "ink") {
+    finishGesture();
+    return;
+  }
+  if (gesture.before && gesture.changed) book = { ...book, objects: gesture.before };
+  const hadInk = gesture.type === "ink";
+  gesture = null;
+  liveInk = null;
+  if (hadInk) touchSave();
+  draw();
+}
 function penPan(dy) {
   panRemainder += clamp(dy, -75, 75) * settings().scroll;
   if (!panFrame) {
@@ -1532,14 +1552,7 @@ function touchBegin(e) {
     (selection.size && contains(groupRect(selected()), p, 12 / scale)) ||
     book.objects.some(o => inFilter(o) && hit(o, p, 3.5 / scale)));
   if (touches.size >= 2 || (!fingerWrites() && !selectTouch && effective() !== "insertSpace")) {
-    if (gesture) {
-      const spacing = gesture.type === "insertSpace";
-      if (gesture.before && gesture.changed) book = {...book, objects:gesture.before};
-      gesture = null;
-      liveInk = null;
-      if (!spacing) touchSave();
-      draw();
-    }
+    cancelGesture(false);
     const m = touchMetrics(),
       r = view.getBoundingClientRect();
     touchGesture = {
@@ -1714,7 +1727,7 @@ sheet.onpointercancel = (e) => {
     touches.delete(e.pointerId);
     return;
   }
-  finishGesture();
+  cancelGesture(true);
   endTransient();
   refresh();
 };
@@ -3212,7 +3225,7 @@ async function updatePreview() {
   $("pdfcount").textContent = n + 1 + " / " + doc.numPages;
 }
 document.addEventListener("keydown", (e) => {
-  if (document.body.classList.contains("launching")) return;
+  if (e.isComposing || e.keyCode === 229 || document.body.classList.contains("launching")) return;
   if (!book || document.querySelector("dialog[open]")) return;
   const mod = e.metaKey || e.ctrlKey;
   const key = e.key.toLowerCase();
@@ -3293,7 +3306,7 @@ document.addEventListener("keyup", (e) => {
 });
 function onBackground() {
   if (!book) return;
-  finishGesture();
+  cancelGesture(true);
   endTransient();
   recordView(true);
   flush().catch(() => {});
@@ -3379,6 +3392,7 @@ for (const [id, [label, key]] of Object.entries(toolNames)) {
     if (id !== "insertSpace") toolOptions(b, id);
   });
   b.id = "tool-" + id;
+  b.tabIndex = id === "brush" ? 0 : -1;
   b.title = label;
   b.setAttribute("aria-label", label);
   const mark = document.createElementNS(svgNS, "svg");
@@ -3395,6 +3409,20 @@ for (const [id, [label, key]] of Object.entries(toolNames)) {
   }
   $("toolset").append(b);
 }
+const toolset = $("toolset");
+toolset.addEventListener("focusin", event => {
+  for (const control of toolset.children) control.tabIndex = control === event.target ? 0 : -1;
+});
+toolset.addEventListener("keydown", event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const tools = [...toolset.children], index = tools.indexOf(event.target);
+  if (index < 0) return;
+  const target = { ArrowLeft: (index + tools.length - 1) % tools.length,
+    ArrowRight: (index + 1) % tools.length, Home: 0, End: tools.length - 1 }[event.key];
+  if (target === undefined) return;
+  event.preventDefault();
+  tools[target].focus();
+});
 for (const trigger of [ ...$("toolset").querySelectorAll("button:not(#tool-insertSpace)"), ...["files", "settings", "paper", "selection", "addimage"].map($) ]) {
   trigger.setAttribute("aria-controls", "popover");
   trigger.setAttribute("aria-expanded", "false");
@@ -3490,7 +3518,10 @@ function refreshDetection() {
   });
 }
 refreshDetection();
-window.addEventListener("focus", refreshDetection);
+window.addEventListener("focus", () => {
+  refreshDetection();
+  if (book && lastRevision !== null && $("welcome").hidden) run(() => rememberNotebook(book.id, title));
+});
 navigator.hid?.addEventListener("connect", refreshDetection);
 navigator.hid?.addEventListener("disconnect", refreshDetection);
 function imageMenu() {

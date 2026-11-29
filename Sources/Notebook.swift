@@ -81,6 +81,21 @@ struct NoteObject: Codable, Equatable, Identifiable {
     return .init(id: id, frame: frame, content: .ink(points, color))
   }
 
+  func inkFragment(_ points: [InkPoint], color: InkColor, id: UUID = UUID(), clip: CGRect? = nil) -> Self? {
+    guard let ink = Self.ink(points, color: color, id: id) else { return nil }
+    var piece = self
+    piece.id = id
+    piece.content = ink.content
+    if let visible = clip ?? (layoutFrame == nil ? nil : frame) {
+      piece.frame = ink.frame.intersection(visible)
+      guard !piece.frame.isEmpty else { return nil }
+      piece.layoutFrame = ink.frame
+    } else {
+      piece.frame = ink.frame
+    }
+    return piece
+  }
+
   func transformed(from anchor: CGPoint, scale: CGFloat = 1, offset: CGPoint) -> Self {
     var result = self
     result.frame = CGRect(
@@ -126,6 +141,12 @@ struct NoteObject: Codable, Equatable, Identifiable {
   }
 }
 
+// Disregard roundoff from positioning a clipped stroke on an exact A4 boundary.
+func pagesThrough(_ bottom: CGFloat) -> Int {
+  let pages = bottom / paperSize.height
+  return Int(ceil(pages - 4 * max(1, abs(pages)).ulp))
+}
+
 struct Notebook: Codable {
   var version = 1
   var id = UUID()
@@ -148,10 +169,10 @@ struct Notebook: Codable {
   func paper(on page: Int) -> PaperDesign { pagePaper?[page] ?? defaultPaper ?? PaperDesign() }
 
   var usedPages: Int {
-    let bottom = objects.map(\.frame.maxY).max() ?? 0
+    let bottom = objects.reduce(CGFloat.zero) { max($0, $1.frame.maxY) }
     return max(
       max(1, minimumPages ?? 1), sourcePages, (pagePaper?.keys.max() ?? -1) + 1,
-      Int(ceil(bottom / paperSize.height)))
+      pagesThrough(bottom))
   }
 }
 
@@ -337,12 +358,7 @@ func cutInk(_ object: NoteObject, intersects: (InkPoint) -> Bool) -> [NoteObject
   guard removed else { return [object] }
   if !run.isEmpty { result.append(run) }
   return result.enumerated().compactMap { i, points in
-    var piece = NoteObject.ink(points, color: color, id: i == 0 ? object.id : UUID())
-    piece?.inkNib = object.inkNib
-    piece?.ballpointWidth = object.ballpointWidth
-    piece?.instrument = object.instrument
-    piece?.opacity = object.opacity
-    return piece
+    object.inkFragment(points, color: color, id: i == 0 ? object.id : UUID())
   }
 }
 

@@ -1,4 +1,4 @@
-import { brushContactBetween, kind, makeInk, near, overlaps, rect } from "./engine.mjs";
+import { brushContactBetween, kind, inkFragment, near, overlaps, rect } from "./engine.mjs";
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
 function cutInterval(a, b, start, end, r) {
@@ -76,14 +76,15 @@ export function erasePart(o, start, end, r) {
     ])
   )
     return null;
-  const { _0: pts, _1: color } = o.content.ink;
+  const pts = o.content.ink._0;
   if (pts.length === 1)
     return near(pts[0].position, start, end) <= r + pts[0].radius ? [] : null;
   let run = [pts[0]],
     changed = false;
   const pieces = [];
   function flush() {
-    if (run.length) pieces.push({ ...o, ...makeInk(run, color) });
+    const piece = run.length && inkFragment(o, run);
+    if (piece) pieces.push(piece);
     run = [];
   }
   for (let i = 1; i < pts.length; i++) {

@@ -39,6 +39,13 @@ export async function saveState(key, value) {
   tx.objectStore("state").put(value, key);
   await finish(tx);
 }
+export async function rememberNotebook(id, title) {
+  const db = await database, tx = db.transaction("state", "readwrite");
+  const state = tx.objectStore("state");
+  state.put(id, "last");
+  state.put({ id, title }, "last-title");
+  await finish(tx);
+}
 const known = new Set();
 function assetKey(id, field) {
   return id + "/" + field;
@@ -73,7 +80,8 @@ export async function saveRecord(book, title, previousRevision, repairing = fals
         },
   );
   const files = tx.objectStore("books");
-  const prior = await request(files.get(book.id));
+  const state = tx.objectStore("state");
+  const [prior, last] = await Promise.all([request(files.get(book.id)), request(state.get("last"))]);
   if ((prior?.book?.revision ?? null) !== previousRevision) {
     tx.abort();
     try {
@@ -86,8 +94,9 @@ export async function saveRecord(book, title, previousRevision, repairing = fals
   const saved = { book: record, title, updated: Date.now() };
   if (repairing || prior) tx.objectStore("recovery").put(repairing ? saved : prior, book.id);
   files.put(saved, book.id);
-  tx.objectStore("state").put(book.id, "last");
-  tx.objectStore("state").put({ id: book.id, title }, "last-title");
+  // A late autosave from another window must preserve the last opened notebook.
+  if (!prior && !repairing) state.put(book.id, "last");
+  if ((!prior && !repairing) || last === book.id) state.put({ id: book.id, title }, "last-title");
   await done;
   for (const key of pending) known.add(key);
   return book.revision;

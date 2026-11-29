@@ -104,6 +104,7 @@ extension NoteCanvas {
       return nil
     }
     if event.type == .keyDown {
+      if let text = window.firstResponder as? NSTextView, text.hasMarkedText() { return event }
       let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
       if editor != nil, event.keyCode == 48, flags.isEmpty || flags == .shift,
         advanceCell(backward: flags == .shift)

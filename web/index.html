@@ -29,7 +29,7 @@
       ><button id="export" class="document primary" hidden>Export PDF</button>
     </header>
     <nav id="tools" aria-label="Notebook tools" hidden>
-      <div class="group" id="toolset"></div>
+      <div class="group" id="toolset" role="toolbar" aria-label="Writing tools"></div>
       <i class="tool-divider" aria-hidden="true"></i>
       <div id="inks" class="group"></div>
       <button
@@ -52,30 +52,17 @@
       <aside id="pages-panel" aria-label="Pages" hidden>
         <strong>Pages</strong>
         <div class="page-actions">
-          <button
-            data-action="insert"
-            aria-label="Insert page after"
-            title="Insert page after"
-          >
-            ＋</button
-          ><button
-            data-action="up"
-            aria-label="Move page earlier"
-            title="Move earlier"
-          >
-            ↑</button
-          ><button
-            data-action="down"
-            aria-label="Move page later"
-            title="Move later"
-          >
-            ↓</button
-          ><button
-            data-action="delete"
-            aria-label="Delete selected page"
-            title="Delete page"
-          >
-            −
+          <button data-action="insert" aria-label="Insert page after" title="Insert page after">
+            <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/tools.svg#plus"/></svg>
+          </button>
+          <button data-action="up" aria-label="Move page earlier" title="Move page earlier">
+            <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/tools.svg#up"/></svg>
+          </button>
+          <button data-action="down" aria-label="Move page later" title="Move page later">
+            <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/tools.svg#down"/></svg>
+          </button>
+          <button data-action="delete" aria-label="Delete selected page" title="Delete selected page">
+            <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/tools.svg#trash"/></svg>
           </button>
         </div>
         <div class="page-list"><div class="page-rows"></div></div>
