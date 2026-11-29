@@ -69,7 +69,7 @@ final class ChromeButton: NSButton {
   private var hover = false
   private var tracking: NSTrackingArea?
   private var regularFont: NSFont { NSFont.systemFont(ofSize: 12, weight: .medium) }
-  private var keyFont: NSFont { NSFont.monospacedSystemFont(ofSize: 10, weight: .medium) }
+  private static let keyFont = NSFont.systemFont(ofSize: 10, weight: .medium)
 
   init(
     _ caption: String = "", symbol: String? = nil, shortcut: String? = nil,
@@ -190,7 +190,7 @@ final class ChromeButton: NSButton {
     }
     if let shortcut, badgeWidth > 0 {
       let attrs: [NSAttributedString.Key: Any] = [
-        .font: keyFont, .foregroundColor: accentFill ? chromeBackground : chromeMuted,
+        .font: Self.keyFont, .foregroundColor: accentFill ? chromeBackground : chromeMuted,
       ]
       let keySize = (shortcut as NSString).size(withAttributes: attrs)
       let inset = x + titleSize.width + 5
