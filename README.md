@@ -17,7 +17,7 @@ Paste an exercise, work through it with a pen, and share the finished pages as a
 
 The launcher offers **Continue notebook**, **New notebook** and **Open file**. The first time you use Gridnote, choose New or open an existing notebook or PDF. On a tablet, wait for **Ready offline** before disconnecting.
 
-To check your version, choose **Gridnote → Check for Updates…** on Mac. In the web, tablet and portable desktop apps, open the notebook menu at the upper left and choose **Check for Updates…**. [Update instructions](https://kam1kaze00.github.io/Gridnote/guide.html#updates)
+To check your version, choose **Gridnote → Check for Updates…** on Mac. In the web, tablet and portable desktop apps, open the notebook menu at the upper left and choose **Check for Updates…**. When a new version is available, install it there and return to your open notebook at the same page and zoom. Bundled iPad builds update through their distribution channel. [Update instructions](https://kam1kaze00.github.io/Gridnote/guide.html#updates)
 
 ![Gridnote launcher with Continue notebook, New notebook and Open file](docs/images/launcher.png)
 
@@ -58,3 +58,5 @@ python3 study_server.py --site build/standalone
 Open [the local notebook](http://127.0.0.1:8765). For the optional Python study server, set `OPENAI_API_KEY` in the server environment. To build a Windows or Linux launcher, use `scripts/desktop.py` with Go installed. Release packaging and verification are described in the [implementation notes](docs/implementation.md).
 
 [User guide](https://kam1kaze00.github.io/Gridnote/guide.html) · [Report an issue](https://github.com/Kam1kaze00/Gridnote/issues) · [MIT license](LICENSE)
+
+Official desktop releases are packaged on the publisher’s Mac with `python3 scripts/release.py <output-folder> --ref <commit>`. The packaging command signs the two Mac update feeds and the portable desktop manifest using the Gridnote release key in macOS Keychain. Publish those three files beside the ZIP downloads and checksum list on the same stable GitHub release. Local development builds and tests only need the public key already in the project.

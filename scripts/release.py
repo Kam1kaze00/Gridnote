@@ -9,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from sparkle import extract
+from update_feeds import sign_release
 from pathlib import Path
 
 
@@ -58,11 +60,14 @@ def package(ref, destination):
                               "Gridnote offline notebook\n\nIn this folder run python3 study_server.py --site site\n"
                               "Open http://127.0.0.1:8765 in your browser. On Windows you can use py instead of python3.\n"
                               "For HTTPS hosting, serve the contents of the site folder.\n")
+        extract(scratch / "sparkle")
+        sign_release(archives, scratch, scratch / "sparkle/bin", checkout / "scripts/Info.plist")
         checksums = []
-        for archive in sorted(archives.glob("*.zip")):
-            with zipfile.ZipFile(archive) as bundle:
-                if bundle.testzip():
-                    raise ValueError(f"Damaged archive: {archive.name}")
+        for archive in sorted(archives.iterdir()):
+            if archive.suffix == ".zip":
+                with zipfile.ZipFile(archive) as bundle:
+                    if bundle.testzip():
+                        raise ValueError(f"Damaged archive: {archive.name}")
             digest = hashlib.sha256(archive.read_bytes()).hexdigest()
             checksums.append(f"{digest}  {archive.name}\n")
         (archives / "SHA256SUMS.txt").write_bytes("".join(checksums).encode("ascii"))

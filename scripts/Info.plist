@@ -6,12 +6,19 @@
 <key>CFBundleName</key><string>Gridnote</string>
 <key>CFBundleDisplayName</key><string>Gridnote</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>26</string>
-<key>CFBundleShortVersionString</key><string>1.7.2</string>
+<key>CFBundleVersion</key><string>27</string>
+<key>CFBundleShortVersionString</key><string>1.8.0</string>
 <key>NSHumanReadableCopyright</key><string>Gridnote contributors · MIT License</string>
 <key>CFBundleIconFile</key><string>Gridnote.icns</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>SUPublicEDKey</key><string>ti2V8PEv+D7W9DCfhP16nwg40cLqx8ESuzK1Qq3+Lnc=</string>
+<key>SUEnableAutomaticChecks</key><false/>
+<key>SUAllowsAutomaticUpdates</key><false/>
+<key>SUVerifyUpdateBeforeExtraction</key><true/>
+<key>SURequireSignedFeed</key><true/>
+<key>SUShowReleaseNotes</key><false/>
+<key>SUFeedURL</key><string>https://github.com/Kam1kaze00/Gridnote/releases/latest/download/mac-arm64.xml</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 <key>UTExportedTypeDeclarations</key><array><dict>
 <key>UTTypeIdentifier</key><string>app.gridnote.notebook</string>

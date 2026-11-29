@@ -4,6 +4,7 @@ from account_notices import collect
 import argparse
 import os
 import platform
+import plistlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -28,9 +29,12 @@ with tempfile.TemporaryDirectory() as tmp:
     for source in ("main.go", "go.mod", "go.sum"):
         shutil.copy(root / "Desktop" / source, project)
     shutil.copytree(root / "Desktop" / "account", project / "account")
+    shutil.copytree(root / "Desktop/updater", project / "updater")
+    info = plistlib.loads((root / "scripts/Info.plist").read_bytes())
+    flags = f"-s -w -X main.buildVersion={info['CFBundleShortVersionString']} -X main.updateKey={info['SUPublicEDKey']}"
     name = "Gridnote" + (".exe" if args.os == "windows" else "")
     env = dict(os.environ, GOOS=args.os, GOARCH=args.arch, CGO_ENABLED="0")
-    subprocess.run(["go", "build", "-trimpath", "-ldflags=-s -w", "-o", name, "."],
+    subprocess.run(["go", "build", "-trimpath", "-ldflags=" + flags, "-o", name, "."],
                    cwd=project, env=env, check=True)
     target = args.destination / f"Gridnote-{args.os}-{args.arch}.zip"
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
