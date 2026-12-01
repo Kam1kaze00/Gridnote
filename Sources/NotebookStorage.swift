@@ -1,7 +1,21 @@
 import CoreGraphics
 import Foundation
 
+struct WritingSpot: Codable, Equatable {
+  var zoom: CGFloat
+  var x: CGFloat
+  var y: CGFloat
+  var page: Int
+  var closePagesOnReturn: Bool?
+
+  var isValid: Bool {
+    (1...4).contains(zoom) && x.isFinite && y.isFinite && x >= 0 && x <= paperSize.width
+      && y >= 0 && y <= paperSize.height * 100_000 && (0...100_000).contains(page)
+  }
+}
+
 struct ViewPosition: Codable, Equatable {
+  var writingSpot: WritingSpot?
   var zoom: CGFloat = 1
   var x: CGFloat = 0
   var y: CGFloat = 0

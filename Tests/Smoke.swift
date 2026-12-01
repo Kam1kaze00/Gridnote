@@ -1214,7 +1214,44 @@ import WebKit
     do {
       canvas.refreshTool()
       screen.layoutSubtreeIfNeeded()
-      let actions = visibleViews(ChromeButton.self, in: sidebar).sorted { $0.tag < $1.tag }
+      let controls = visibleViews(ChromeButton.self, in: sidebar)
+      let back = controls.first { $0.caption == "Back to writing" }!
+      let actions = controls.filter { $0 !== back }.sorted { $0.tag < $1.tag }
+      expect(!back.isEnabled, "Back to writing starts disabled before the first thumbnail jump")
+      owner.zoomIn(nil)
+      owner.zoomIn(nil)
+      let clip = owner.scrollView.contentView
+      let originalScale = canvas.scale
+      clip.scroll(to: CGPoint(x: 75, y: (paperSize.height + 134) * originalScale))
+      owner.scrollView.reflectScrolledClipView(clip)
+      pump(0.05)
+      let origin = clip.bounds.origin
+      sidebar.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+      expect(back.isEnabled && owner.page == 0, "a thumbnail jump remembers the writing view")
+      owner.fitWidth(nil)
+      sidebar.table.selectRowIndexes(IndexSet(integer: 1), byExtendingSelection: false)
+      owner.togglePages(nil)
+      owner.togglePages(nil)
+      sidebar.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+      owner.organize("insert", page: 0)
+      expect(back.toolTip?.contains("page 3") == true, "the saved spot follows an inserted page")
+      canvas.history.undo()
+      expect(back.toolTip?.contains("page 2") == true, "undo restores the saved page's address")
+      back.performClick(nil)
+      expect(abs(canvas.scale - originalScale) < 0.001 && clip.bounds.origin.distance(to: origin) < 1.5,
+        "Back to writing restores both scroll axes and zoom after several thumbnail jumps")
+      expect(!back.isEnabled && owner.page == 1, "returning consumes the saved spot")
+      owner.togglePages(nil)
+      let fullScale = canvas.scale, fullOrigin = clip.bounds.origin
+      owner.togglePages(nil)
+      sidebar.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+      owner.fitWidth(nil)
+      back.performClick(nil)
+      expect(sidebar.isHidden && abs(canvas.scale - fullScale) < 0.001
+        && clip.bounds.origin.distance(to: fullOrigin) < 1.5,
+        "a quick formula lookup restores the original full writing width and position")
+      owner.togglePages(nil)
+      owner.fitWidth(nil)
       owner.jumpToPage(2)
       expect(sidebar.table.selectedRow == -1 && !actions[3].isEnabled && !actions[1].isEnabled,
         "An unused sheet never targets the previous page for deletion or movement")
