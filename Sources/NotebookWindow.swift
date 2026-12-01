@@ -846,9 +846,7 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
   }
 
   private func updatePage() {
-    let visible = canvas.visibleRect
-    let focusY = max(0, visible.minY + min(visible.height * 0.24, 85))
-    let nextPage = max(0, min(canvas.pageCount - 1, Int(floor(focusY / paperSize.height))))
+    let nextPage = canvas.currentPage
     if nextPage != page, !canvas.studyProblems.isEmpty {
       canvas.studyProblems = []
       solveButton.selected = false
@@ -881,7 +879,7 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     settingsPopover?.performClose(nil)
     guard tool != .insertSpace else { return }
     let panel = ToolOptionsController(tool: tool, canvas: canvas)
-    panel.didInsert = { [weak self] in self?.settingsPopover?.performClose(nil) }
+    panel.didFinishAction = { [weak self] in self?.settingsPopover?.performClose(nil) }
     panel.didRestore = { [weak self, weak button] in self?.activate(tool, sender: button) }
     _ = panel.view
     let popover = NSPopover()

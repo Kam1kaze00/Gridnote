@@ -146,6 +146,7 @@ let touches = new Map(),
   penContact = null,
   panRemainder = 0,
   panFrame = 0,
+  selectionScrollFrame = 0,
   ignoreContact = false,
   stylusCursor = null,
   liveInk = null;
@@ -1180,7 +1181,7 @@ function begin(p, e) {
     gesture = {
       type: "region",
       erase: mode === "eraser",
-      mode: shape,
+      mode: shape === "Tap" ? "Rectangle" : shape,
       start: p,
       points: [p],
       additive: e.shiftKey,
@@ -1188,6 +1189,50 @@ function begin(p, e) {
     };
   }
   draw();
+}
+function isSelectionDrag(g) {
+  return g && (g.type === "move" || g.type === "resize" || (g.type === "region" && !g.erase));
+}
+function stopSelectionScroll() {
+  cancelAnimationFrame(selectionScrollFrame);
+  selectionScrollFrame = 0;
+}
+function selectionVelocity(clientY) {
+  const {top, height} = view.getBoundingClientRect();
+  const band = Math.min(52, height / 4);
+  if (!band) return 0;
+  const above = clientY - top, below = height - above;
+  const strength = clamp(1 - Math.min(above, below) / band, 0, 1);
+  return (above < below ? -640 : 640) * strength * strength;
+}
+function trackSelectionScroll(e) {
+  const g = gesture;
+  if (!isSelectionDrag(g) || e.pointerId !== g.pointer) return;
+  if (dist(g.start, point(e)) * scale < 4 || !selectionVelocity(e.clientY)) {
+    stopSelectionScroll();
+    return;
+  }
+  g.lastPointer = e;
+  if (selectionScrollFrame) return;
+  let lastTime = performance.now(), remainder = 0;
+  const tick = now => {
+    selectionScrollFrame = 0;
+    if (gesture !== g) return;
+    const pointer = g.lastPointer, speed = selectionVelocity(pointer.clientY);
+    const top = view.scrollTop;
+    const limit = g.type === "region" ? g.pageEnd - view.clientHeight : view.scrollHeight - view.clientHeight;
+    if (!speed || (speed < 0 ? top <= 0 : top >= limit - 1)) return;
+    const desired = speed * clamp((now - lastTime) / 1000, 0, 0.05) + remainder;
+    const delta = Math.trunc(desired);
+    lastTime = now;
+    remainder = desired - delta;
+    if (delta) {
+      view.scrollTop = clamp(top + delta, 0, Math.max(top, limit));
+      move(point(pointer), pointer);
+    }
+    selectionScrollFrame = requestAnimationFrame(tick);
+  };
+  selectionScrollFrame = requestAnimationFrame(tick);
 }
 function insertionGap(g, y) {
   const distance = Math.max(0, y - g.cut);
@@ -1238,10 +1283,11 @@ function move(p, e) {
       dy = 0,
       k = 1,
       anchor = [0, 0];
-    if (settings().guides && !g.targets) {
+    if (settings().guides && (!g.targets || Math.abs(view.scrollTop - g.guideTop) > view.clientHeight / 2)) {
+      g.guideTop = view.scrollTop;
       const visible = [
-        [view.scrollLeft / scale, view.scrollTop / scale],
-        [view.clientWidth / scale, view.clientHeight / scale],
+        [view.scrollLeft / scale, (view.scrollTop - view.clientHeight / 2) / scale],
+        [view.clientWidth / scale, 2 * view.clientHeight / scale],
       ];
       g.targets = g.before
         .filter((o) => !selection.has(o.id) && overlaps(o.frame, visible))
@@ -1371,6 +1417,7 @@ function editTappedObject(object, point) {
   if (editing) placeCaretAtTap(point);
 }
 function finishGesture(p) {
+  stopSelectionScroll();
   const g = gesture;
   if (!g) return;
   if (p && g.edit && dist(g.start, p) * scale <= 4) {
@@ -1400,8 +1447,7 @@ function finishGesture(p) {
     const end = p || g.points.at(-1),
       poly = regionPolygon();
     const isTap =
-      g.mode === "Tap" ||
-      (dist(g.start, end) < 4 / scale && g.points.length < 3);
+      dist(g.start, end) < 4 / scale && g.points.length < 3;
     const eligible = (o) => (g.erase ? kind(o) === "ink" : inFilter(o));
     const hits = isTap
       ? [...book.objects]
@@ -1450,6 +1496,7 @@ function finishGesture(p) {
   recordView();
 }
 function cancelGesture(keepInk) {
+  stopSelectionScroll();
   if (!gesture) return;
   if (keepInk && gesture.type === "ink") {
     finishGesture();
@@ -1602,6 +1649,8 @@ sheet.onpointerdown = (e) => {
   observePointer(e);
   e.preventDefault();
   closePop();
+  if (isSelectionDrag(gesture) && gesture.pointer !== e.pointerId &&
+      (e.pointerType !== "touch" || !touches.size)) return;
   if (e.pointerType === "touch" && touchBegin(e)) return;
   if (e.pointerType === "pen" && e.button === 5) {
     armed = true;
@@ -1628,10 +1677,17 @@ sheet.onpointerdown = (e) => {
   }
   capture(e.pointerId);
   begin(point(e), e);
+  if (isSelectionDrag(gesture)) {
+    gesture.pointer = e.pointerId;
+    if (gesture.type === "region") {
+      gesture.pageEnd = Math.max(pageCount(book) * H * scale, view.scrollTop + view.clientHeight);
+    }
+  }
 };
 sheet.onpointermove = (e) => {
   if (!book) return;
   if (e.pointerType === "touch" && touchMove(e)) return;
+  if (isSelectionDrag(gesture) && gesture.pointer !== e.pointerId) return;
   if (
     e.pointerType === "pen" &&
     e.button === 0 &&
@@ -1666,6 +1722,7 @@ sheet.onpointermove = (e) => {
     const last = samples.at(-1);
     if (!last || last.clientX !== e.clientX || last.clientY !== e.clientY ||
         last.pressure !== e.pressure || last.timeStamp !== e.timeStamp) move(point(e), e);
+    trackSelectionScroll(e);
   } else if (effective() === "eraser") draw();
 };
 sheet.onpointerup = (e) => {
@@ -1705,7 +1762,7 @@ sheet.onpointerup = (e) => {
       return;
     }
   }
-  if (gesture?.type === "insertSpace" && gesture.pointer !== e.pointerId) return;
+  if (gesture?.pointer != null && gesture.pointer !== e.pointerId) return;
   const sideOnly =
     (e.button === 1 || e.button === 2) && penContact === null && !gesture;
   barrel(e);
@@ -1713,7 +1770,7 @@ sheet.onpointerup = (e) => {
     refresh();
     return;
   }
-  if (["shapes", "table", "move", "resize"].includes(gesture?.type))
+  if (["shapes", "table", "move", "resize", "region"].includes(gesture?.type))
     move(point(e), e);
   if (gesture?.type === "ink") append(e, point(e), true);
   else if (gesture?.type === "erase") erase(point(e));
@@ -1724,7 +1781,8 @@ sheet.onpointerup = (e) => {
   refresh();
 };
 sheet.onpointercancel = (e) => {
-  if (penContact !== null && e.pointerId !== penContact) {
+  if ((penContact !== null && e.pointerId !== penContact) ||
+      (gesture?.pointer != null && gesture.pointer !== e.pointerId)) {
     touches.delete(e.pointerId);
     return;
   }
@@ -1733,8 +1791,8 @@ sheet.onpointercancel = (e) => {
   refresh();
 };
 sheet.onlostpointercapture = (e) => {
-  if (gesture?.type === "insertSpace" && gesture.pointer === e.pointerId) {
-    finishGesture();
+  if ((isSelectionDrag(gesture) || gesture?.type === "insertSpace") && gesture.pointer === e.pointerId) {
+    cancelGesture(false);
     endTransient();
     refresh();
   }
@@ -2785,6 +2843,16 @@ function toolOptions(anchor, id) {
         row.append(label);
       });
       pop.append(row);
+      menuAction("Select All on This Page", () => {
+        const top = currentPage() * H;
+        const hits = book.objects.filter(o => {
+          const [[, y], [, height]] = o.frame;
+          return inFilter(o) && y < top + H && y + height > top;
+        });
+        selection = new Set(hits.map(o => o.id));
+        refresh();
+        recordView();
+      });
     }
     if (id === "eraser") {
       choices(
@@ -3312,6 +3380,7 @@ document.addEventListener("keydown", (e) => {
     deleteSelection();
   } else if (e.key === "Escape") {
     if (tool === "insertSpace") pickTool("brush");
+    if (isSelectionDrag(gesture)) cancelGesture(false);
     closePop();
     selection.clear();
     refresh();
