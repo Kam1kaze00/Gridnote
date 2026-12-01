@@ -1612,7 +1612,12 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
     if let style = object.codeStyle {
       tintEditor(textView, format: object.textFormat, enabled: style)
     }
-    textView.setAccessibilityLabel("Notebook text")
+    if let cell = cellEdit, let grid = cell.object.table {
+      let row = 1 + cell.index / grid.columns, column = 1 + cell.index % grid.columns
+      textView.setAccessibilityLabel("Table, row \(row), column \(column)")
+    } else {
+      textView.setAccessibilityLabel(object.codeStyle == nil ? "Notebook text" : "Code block")
+    }
     textView.wantsLayer = true
     textView.layer?.borderWidth = 0.65
     textView.layer?.borderColor = appAccent.cgColor

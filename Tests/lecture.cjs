@@ -62,6 +62,14 @@ const { chromium, webkit, devices } = require("playwright");
     await editor.fill("Mass");
     await page.tap("#next-cell");
     await page.getByText("Row 1 · Column 2", { exact: true }).waitFor();
+    const fullSize = page.viewportSize();
+    await page.setViewportSize({ width: 540, height: 680 });
+    assert(await page.getByRole("textbox", { name: "Table, row 1, column 2", exact: true }).isVisible());
+    for (const id of ["previous-cell", "next-cell", "edit-done"]) {
+      const target = await page.locator("#" + id).boundingBox();
+      assert(target.width >= 44 && target.height >= 44, id + " is reachable in split view");
+    }
+    await page.setViewportSize(fullSize);
     assert(await page.locator("#next-cell").isDisabled());
     await editor.fill("2 kg");
     await page.tap("#previous-cell");
