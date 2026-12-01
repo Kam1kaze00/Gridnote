@@ -441,7 +441,8 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
   }
   private var erasingRegion = false
   private var marqueeMode: SelectMode {
-    erasingRegion ? (preferences.eraseMode == .box ? .box : .lasso) : selectMode
+    if erasingRegion { return preferences.eraseMode == .box ? .box : .lasso }
+    return selectMode == .tap ? .box : selectMode
   }
   private func included(_ object: NoteObject) -> Bool {
     let flag: Int
@@ -498,6 +499,14 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
   private var lastErase: CGPoint?
   private var spaceGap: CGFloat?
   private var gestureOrigin: CGPoint?
+  private var selectionScrollTimer: Timer?
+  private var selectionPointerInWindow = CGPoint.zero
+  private var selectionScrollTime: TimeInterval = 0
+  private var selectionScrollRemainder: CGFloat = 0
+  private var selectionPageEnd: CGFloat = 0
+  var isSelecting: Bool {
+    effectiveTool == .selector && (transformMode != nil || !marquee.isEmpty)
+  }
   private var tapText: NoteObject?
   private(set) var formatCell: Int?
   private var originalObjects: [NoteObject]?
@@ -511,6 +520,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
   private var drawingBlock = false
   private var blockPreview: NoteObject?
   private var guideTargets: [CGRect] = []
+  private var guideArea = CGRect.null
   private var activeGuides: [AlignGuide] = []
   private var measurement: (label: NSAttributedString, frame: CGRect)?
   private var codeButton: NSButton?
@@ -901,6 +911,9 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
       }
     case .selector:
       startSelection(at: point, event: event)
+      if !marquee.isEmpty {
+        selectionPageEnd = max(CGFloat(notebook.usedPages) * paperSize.height, visibleRect.maxY)
+      }
     case .text:
       gestureOrigin = nil
       let existing = object(at: point).flatMap { o -> NoteObject? in
@@ -935,11 +948,69 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
       appendInk(event, location: point)
     } else if lastErase != nil {
       erase(to: point)
-    } else if transformMode != nil {
-      transformSelection(to: point)
-    } else if !marquee.isEmpty {
-      updateMarquee(to: point)
+    } else if transformMode != nil || !marquee.isEmpty {
+      extendSelection(to: point)
+      if isSelecting, let start = gestureOrigin, start.distance(to: point) * scale >= 4 {
+        trackSelectionScroll(at: point)
+      } else {
+        stopSelectionScroll()
+      }
     }
+  }
+
+  private func extendSelection(to point: CGPoint) {
+    if transformMode != nil { transformSelection(to: point) }
+    else if !marquee.isEmpty { updateMarquee(to: point) }
+  }
+
+  private func selectionScrollSpeed(at point: CGPoint) -> CGFloat {
+    let visible = visibleRect
+    let band = min(52, visible.height * scale / 4)
+    guard band > 0 else { return 0 }
+    let fromTop = (point.y - visible.minY) * scale
+    let fromBottom = (visible.maxY - point.y) * scale
+    let strength = min(1, max(0, 1 - min(fromTop, fromBottom) / band))
+    return (fromTop < fromBottom ? -640 : 640) * strength * strength
+  }
+
+  private func trackSelectionScroll(at point: CGPoint) {
+    guard selectionScrollSpeed(at: point) != 0 else { stopSelectionScroll(); return }
+    selectionPointerInWindow = convert(point, to: nil)
+    guard selectionScrollTimer == nil else { return }
+    selectionScrollTime = ProcessInfo.processInfo.systemUptime
+    let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+      self?.scrollSelection()
+    }
+    selectionScrollTimer = timer
+    RunLoop.main.add(timer, forMode: .common)
+  }
+
+  private func scrollSelection() {
+    guard tipIsDown, isSelecting, !buttons.scrolling, window != nil, let scrollBy
+    else { stopSelectionScroll(); return }
+    let now = ProcessInfo.processInfo.systemUptime
+    let speed = selectionScrollSpeed(at: convert(selectionPointerInWindow, from: nil))
+    let visible = visibleRect
+    let remaining = (selectionPageEnd - visible.maxY) * scale
+    guard speed != 0, speed > 0 || visible.minY > 0,
+      speed < 0 || marquee.isEmpty || remaining >= 1
+    else { stopSelectionScroll(); return }
+    let desired = speed * min(0.05, now - selectionScrollTime) + selectionScrollRemainder
+    selectionScrollTime = now
+    let delta = (marquee.isEmpty ? desired : min(desired, max(0, remaining))).rounded(.towardZero)
+    selectionScrollRemainder = desired - delta
+    guard delta != 0 else { return }
+    scrollBy(delta)
+    let next = visibleRect
+    if abs(next.minY - visible.minY) * scale < 0.01 { stopSelectionScroll(); return }
+    if transformMode != nil, preferences.guides { refreshGuideTargets() }
+    extendSelection(to: convert(selectionPointerInWindow, from: nil))
+  }
+
+  private func stopSelectionScroll() {
+    selectionScrollTimer?.invalidate()
+    selectionScrollTimer = nil
+    selectionScrollRemainder = 0
   }
 
   override func mouseUp(with event: NSEvent) {
@@ -1005,6 +1076,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
   }
 
   func finishGesture() {
+    stopSelectionScroll()
     if spaceGap != nil { spaceGap = nil; needsDisplay = true }
     if drawingBlock {
       drawingBlock = false
@@ -1130,8 +1202,16 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
     originalObjects = notebook.objects
     transformBounds = bounds
     transformMode = mode
-    guideTargets = notebook.objects.compactMap {
-      !selection.contains($0.id) && visibleRect.intersects($0.frame) ? $0.frame : nil
+    guideArea = .null
+    refreshGuideTargets()
+  }
+
+  private func refreshGuideTargets() {
+    let visible = visibleRect
+    guard !guideArea.contains(visible) else { return }
+    guideArea = visible.insetBy(dx: 0, dy: -visible.height / 2)
+    guideTargets = (originalObjects ?? notebook.objects).compactMap {
+      !selection.contains($0.id) && guideArea.intersects($0.frame) ? $0.frame : nil
     }
   }
 
@@ -1245,7 +1325,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
       didChange(from: notebook.objects, to: next, name: "Erase Strokes in Region")
       return
     }
-    if selectMode == .tap || (point.distance(to: start) < 4 / max(0.1, scale) && marquee.count < 3)
+    if point.distance(to: start) < 4 / max(0.1, scale) && marquee.count < 3
     {
       if let hit = object(at: point) {
         var ids = originalSelection
@@ -1258,7 +1338,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
       return
     }
     updateMarquee(to: point)
-    let polygon = selectMode == .box ? corners(of: rectBetween(start, point)) : marquee
+    let polygon = marqueeMode == .box ? corners(of: rectBetween(start, point)) : marquee
     let bounds = rectAround(polygon)
     let hits = notebook.objects.filter {
       included($0) && polygonSelects($0, polygon: polygon, bounds: bounds)
@@ -1380,9 +1460,23 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
     setSelection([])
   }
 
+  var currentPage: Int {
+    let visible = visibleRect
+    let focus = visible.minY + min(visible.height * 0.24, 85)
+    return max(0, min(pageCount - 1, Int(floor(focus / paperSize.height))))
+  }
+
+  func selectCurrentPage() {
+    let top = CGFloat(currentPage) * paperSize.height
+    let hits = notebook.objects.filter {
+      included($0) && $0.frame.minY < top + paperSize.height && $0.frame.maxY > top
+    }
+    setSelection(Set(hits.map(\.id)))
+  }
+
   override func selectAll(_ sender: Any?) {
     chooseTool(.selector)
-    setSelection(Set(notebook.objects.map(\.id)))
+    setSelection(Set(notebook.objects.filter(included).map(\.id)))
   }
 
   @objc func copy(_ sender: Any?) {
@@ -1994,7 +2088,13 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
   override func keyDown(with event: NSEvent) {
     switch event.keyCode {
     case 51, 117: delete(nil)
-    case 53: setSelection([])
+    case 53:
+      if isSelecting {
+        if let originalObjects { notebook.objects = originalObjects }
+        finishGesture()
+        needsDisplay = true
+      }
+      setSelection([])
     default: super.keyDown(with: event)
     }
   }

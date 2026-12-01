@@ -497,6 +497,64 @@ import WebKit
         isARepeat: false, keyCode: code)!
       return canvas.route(event)
     }
+    do {
+      let original = canvas.notebook, mode = canvas.selectMode
+      let visible = canvas.visibleRect
+      let pageBreak = paperSize.height
+      let startY = pageBreak - visible.height / 2
+      var fixture = Notebook()
+      fixture.objects = [-30, 90].map { offset in
+        NoteObject(frame: CGRect(x: 50, y: pageBreak + CGFloat(offset), width: 36, height: 12),
+          content: .text("Note", InkColor.colors[0].1, 10))
+      }
+      canvas.load(fixture)
+      let clip = owner.scrollView.contentView
+      func scrollTo(_ y: CGFloat) {
+        clip.scroll(to: CGPoint(x: 0, y: y * canvas.scale))
+        owner.scrollView.reflectScrolledClipView(clip)
+      }
+      canvas.selectMode = .tap
+      canvas.chooseTool(.selector)
+      scrollTo(0)
+      canvas.selectCurrentPage()
+      expect(canvas.selectionCount == 1, "Select All on This Page selects only the first page")
+      let mask = canvas.preferences.selectionMask
+      canvas.preferences.selectionMask = 1
+      canvas.selectCurrentPage()
+      expect(!canvas.hasSelection, "page selection respects the ink-only filter")
+      canvas.selectAll(nil)
+      expect(!canvas.hasSelection, "whole-notebook selection also respects the ink-only filter")
+      canvas.preferences.selectionMask = mask
+      // Start with the viewport ending at the A4 boundary, then hold the mouse still at its edge.
+      scrollTo(pageBreak - visible.height)
+      let bottom = CGPoint(x: 100, y: canvas.visibleRect.maxY - 2 / canvas.scale)
+      let fixed = canvas.convert(bottom, to: nil)
+      send(.leftMouseDown, CGPoint(x: 40, y: startY))
+      send(.leftMouseDragged, bottom)
+      let initial = clip.bounds.minY
+      for _ in 0..<100 where canvas.visibleRect.maxY < pageBreak + 115 { pump(0.02) }
+      expect(clip.bounds.minY > initial + 20, "holding Selector at the bottom edge scrolls down")
+      send(.leftMouseUp, canvas.convert(fixed, from: nil))
+      expect(canvas.selectionCount == 2, "Tap-mode rectangle includes objects on both A4 pages")
+      let released = clip.bounds.minY
+      pump(0.1)
+      expect(clip.bounds.minY == released, "releasing the mouse stops selection scrolling")
+      canvas.setSelection([])
+      let top = CGPoint(x: 110, y: canvas.visibleRect.minY + 2 / canvas.scale)
+      send(.leftMouseDown, CGPoint(x: 26, y: canvas.visibleRect.midY))
+      send(.leftMouseDragged, top)
+      pump(0.15)
+      expect(clip.bounds.minY < released - 8, "holding Selector at the top edge scrolls up")
+      let middle = CGPoint(x: 110, y: canvas.visibleRect.midY)
+      send(.leftMouseDragged, middle)
+      let retreated = clip.bounds.minY
+      pump(0.1)
+      expect(clip.bounds.minY == retreated, "moving back into the page pauses edge scrolling")
+      send(.leftMouseUp, middle)
+      canvas.load(original)
+      canvas.selectMode = mode
+      scrollTo(0)
+    }
     try checkInsertSpace(owner)
     checkWriter(owner)
     checkToolControls(canvas)

@@ -255,7 +255,7 @@ extension NoteCanvas {
         returnToBrushAfterLift()
       } else if raw?.contains(.penTip) == true, !lastTabletTip, !tipIsDown, !ignoredTip, onPaper {
         startContact(event, at: local)
-      } else if tipIsDown, !ignoredTip, onPaper {
+      } else if tipIsDown, !ignoredTip, onPaper || isSelecting {
         updateGesture(with: event, location: local)
       }
       return nil

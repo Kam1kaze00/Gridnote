@@ -30,7 +30,7 @@ final class ToolOptionsController: NSViewController {
     [(String, ClosedRange<Double>, ReferenceWritableKeyPath<PenPreferences, Double>, String)]
   private var readouts: [NSTextField] = []
   private var colors: [ChromeButton] = []
-  var didInsert: (() -> Void)?
+  var didFinishAction: (() -> Void)?
   var didRestore: (() -> Void)?
   private var diameterSlider: NSSlider?
   private var widthSlider: NSSlider?
@@ -143,6 +143,8 @@ final class ToolOptionsController: NSViewController {
         return check
       }
       column.addArrangedSubview(chromeStack(checks, spacing: 14))
+      column.addArrangedSubview(NSButton(title: "Select All on This Page", target: self,
+        action: #selector(selectPage)))
     case .eraser:
       segment(
         "Eraser mode", labels: EraseMode.allCases.map(\.rawValue),
@@ -277,7 +279,7 @@ final class ToolOptionsController: NSViewController {
       picker.preview = { [weak hint] cols, rows in hint?.stringValue = "\(cols) × \(rows)" }
       picker.insert = { [weak self] cols, rows in
         self?.canvas.insertGrid(rows: rows, columns: cols)
-        self?.didInsert?()
+        self?.didFinishAction?()
       }
       column.addArrangedSubview(chromeStack([picker, hint], spacing: 8))
     }
@@ -439,6 +441,10 @@ final class ToolOptionsController: NSViewController {
       $0.alignment = TypeAlignment.allCases[sender.selectedSegment]
     }
     canvas.refreshTool()
+  }
+  @objc private func selectPage() {
+    canvas.selectCurrentPage()
+    didFinishAction?()
   }
   @objc private func filterChanged(_ sender: NSButton) {
     if sender.state == .on {
