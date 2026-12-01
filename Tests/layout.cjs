@@ -84,6 +84,10 @@ const assert = require("node:assert/strict");
         const actions = [...sidebar.querySelectorAll("[data-action]")].map(rect);
         const touch = matchMedia("(pointer: coarse)").matches;
         const columns = touch ? 2 : 4;
+        const back = rect(sidebar.querySelector("#back-to-writing"));
+        if (Math.abs(back.left - thumb.left) > 1 || Math.abs(back.right - thumb.right) > 1 ||
+            back.top < actions.at(-1).bottom || back.bottom > thumb.top + 1 ||
+            (touch && back.height < 44)) errors.push("Back to writing does not fit the Pages sidebar");
         if (actions.length !== 4 || Math.abs(actions[0].left - heading.left) > 1 ||
             Math.abs(actions[0].left - thumb.left) > 1 ||
             Math.abs(actions[3].right - thumb.right) > 1 ||

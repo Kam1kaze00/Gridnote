@@ -430,6 +430,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
   var notebook = Notebook()
   var renderer = PaperRenderer()
   var didEdit: (() -> Void)?
+  var pageOrderChanged: (([Int?], Int) -> Void)?
   var positionDidChange: (() -> Void)?
   var toolDidChange: (() -> Void)?
   var reportError: ((String, Error) -> Void)?
@@ -1419,13 +1420,19 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
   func arrangePages(_ order: [Int?], name: String) {
     finishText()
     finishGesture()
-    applyPageDeletion(arrangedPages(notebook, order: order), name: name)
+    applyPageOrder(arrangedPages(notebook, order: order), order: order, name: name)
   }
-  private func applyPageDeletion(_ next: Notebook, name: String) {
+  private func applyPageOrder(_ next: Notebook, order: [Int?], name: String) {
     let previous = notebook
     let group = !history.isUndoing && !history.isRedoing
     if group { history.beginUndoGrouping() }
-    history.registerUndo(withTarget: self) { $0.applyPageDeletion(previous, name: name) }
+    let oldCount = previous.usedPages
+    var inverse = [Int?](repeating: nil, count: oldCount)
+    for (new, old) in order.enumerated() {
+      if let old { inverse[old] = new }
+    }
+    history.registerUndo(withTarget: self) { $0.applyPageOrder(previous, order: inverse, name: name) }
+    pageOrderChanged?(order, oldCount)
     history.setActionName(name)
     if group { history.endUndoGrouping() }
     notebook = next

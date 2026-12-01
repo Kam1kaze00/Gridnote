@@ -20,6 +20,10 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
   private var hasSessionChanges = false
   private var framing = false
   private var zoom: CGFloat = 1
+  private var pagesOpening: (before: WritingSpot, after: WritingSpot)?
+  private var writingSpot: WritingSpot? {
+    didSet { pagesSidebar.updateWritingSpot(writingSpot) }
+  }
   private var lastLayoutWidth: CGFloat = 0
   private(set) var page = 0
   private var monitor: Any?
@@ -174,7 +178,8 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
       guard let self else { return nil }
       return self.canvas.renderer.thumbnail(self.canvas.notebook, page: p, objects: objects)
     }
-    pagesSidebar.jump = { [weak self] p in self?.jumpToPage(p) }
+    pagesSidebar.jump = { [weak self] p in self?.visitPage(p) }
+    pagesSidebar.returnToWriting = { [weak self] in self?.returnToWriting() }
     pagesSidebar.reorder = { [weak self] p, t in self?.organize("move", page: p, to: t) }
     pagesSidebar.action = { [weak self] action, p in self?.organize(action, page: p) }
     pin(emptyArea, to: workArea)
@@ -286,13 +291,52 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
 
   @objc func togglePages(_ sender: Any?) {
     let opening = pagesSidebar.isHidden
+    let before = currentSpot
+    pagesOpening = nil
     pagesSidebar.isHidden = !opening
     sidebarWidth.constant = opening ? PageSidebar.openWidth : 0
     pagesButton.selected = opening
     workArea.layoutSubtreeIfNeeded()
     resizeCanvas()
     pagesSidebar.update(canvas.notebook, current: page)
+    if opening && writingSpot == nil { pagesOpening = (before, currentSpot) }
   }
+  private var currentSpot: WritingSpot {
+    let origin = scrollView.contentView.bounds.origin
+    let scale = max(0.001, canvas.scale)
+    return WritingSpot(zoom: zoom, x: max(0, origin.x / scale), y: max(0, origin.y / scale), page: page)
+  }
+  private func visitPage(_ p: Int) {
+    let spot = currentSpot
+    guard abs(spot.y - CGFloat(p) * paperSize.height) * canvas.scale > 1 else { return }
+    if writingSpot == nil {
+      if let opening = pagesOpening, opening.after.zoom == spot.zoom,
+        abs(opening.after.x - spot.x) * canvas.scale <= 1,
+        abs(opening.after.y - spot.y) * canvas.scale <= 1
+      {
+        var original = opening.before
+        original.closePagesOnReturn = true
+        writingSpot = original
+      } else {
+        writingSpot = spot
+      }
+    }
+    pagesOpening = nil
+    canvas.finishText()
+    jumpToPage(p)
+  }
+
+  private func returnToWriting() {
+    guard let spot = writingSpot else { return }
+    canvas.finishText()
+    if spot.closePagesOnReturn == true && !pagesSidebar.isHidden { togglePages(nil) }
+    writingSpot = nil
+    zoom = spot.zoom
+    resizeCanvas(at: CGPoint(x: spot.x, y: spot.y))
+    updateTools()
+    window?.makeFirstResponder(canvas)
+  }
+
   func jumpToPage(_ p: Int) {
     resizeCanvas(minimumPages: p + 2)
     let clip = scrollView.contentView
@@ -432,6 +476,16 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
 
   private func bindCanvas() {
     canvas.didEdit = { [weak self] in self?.onEdit() }
+    canvas.pageOrderChanged = { [weak self] order, oldCount in
+      guard let self, var spot = self.writingSpot, spot.page < oldCount else { return }
+      guard let newPage = order.firstIndex(of: spot.page) else {
+        self.writingSpot = nil
+        return
+      }
+      spot.y = max(0, spot.y + CGFloat(newPage - spot.page) * paperSize.height)
+      spot.page = newPage
+      self.writingSpot = spot
+    }
     canvas.positionDidChange = { [weak self] in
       guard let self, !self.framing else { return }
       self.recordPosition()
@@ -506,6 +560,8 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     let key = url.standardizedFileURL.path
     let target = position ?? session.positions[key] ?? ViewPosition()
     zoom = target.zoom.isFinite ? min(4, max(1, target.zoom)) : 1
+    pagesOpening = nil
+    writingSpot = target.writingSpot.flatMap { $0.isValid ? $0 : nil }
     pagesSidebar.resetNotebook()
     canvas.load(notebook)
     let title = url.deletingPathExtension().lastPathComponent
@@ -638,6 +694,7 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
   }
 
   private func onEdit() {
+    pagesOpening = nil
     lastScan = nil
     guard let url = notebookURL else { return }
     updatePage()
@@ -741,6 +798,7 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     let origin = scrollView.contentView.bounds.origin
     let scale = max(0.001, canvas.scale)
     var value = ViewPosition(zoom: zoom, x: max(0, origin.x / scale), y: max(0, origin.y / scale))
+    value.writingSpot = writingSpot
     canvas.rememberInteraction(in: &value)
     return value
   }

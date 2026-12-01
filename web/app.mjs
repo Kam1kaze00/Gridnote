@@ -252,6 +252,7 @@ function snapshot() {
   return s;
 }
 function touchSave() {
+  pagesOpening = null;
   lastScan = null;
   clearStudyHighlights();
   studySequence++;
@@ -295,9 +296,14 @@ function flush() {
   saveQueue = saveQueue.catch(() => {}).then(task);
   return saveQueue;
 }
+let writingSpot = null, pagesOpening = null;
+function currentSpot() {
+  return {x: view.scrollLeft / scale, y: view.scrollTop / scale, zoom, page: currentPage()};
+}
 function positionState() {
   return {
     zoom,
+    writingSpot,
     x: view.scrollLeft / scale,
     y: view.scrollTop / scale,
     tool,
@@ -383,9 +389,10 @@ function stepHistory(direction) {
   const entry = from.pop();
   if (!entry) return;
   if (entry.document) {
-    to.push({ document: book, label: entry.label });
+    to.push({ document: book, label: entry.label, order: trackPageOrder(entry.order, pageCount(book)) });
     book = { ...entry.document, revision: book.revision };
     pdfCache.clear();
+    recordView();
   } else if (entry.paper) {
     to.push({
       paper: { defaultPaper: book.defaultPaper, pagePaper: book.pagePaper },
@@ -443,6 +450,12 @@ async function openBook(next, name, { state, storedRevision = null, recovered = 
   pdfCache.clear();
   resetImageCache();
   book = next;
+  pagesOpening = null;
+  const spot = state?.writingSpot;
+  writingSpot = spot && Number.isFinite(spot.zoom) && spot.zoom >= 1 && spot.zoom <= 4 &&
+    Number.isFinite(spot.x) && spot.x >= 0 && spot.x <= W &&
+    Number.isFinite(spot.y) && spot.y >= 0 && spot.y <= 100000 * H &&
+    Number.isInteger(spot.page) && spot.page >= 0 && spot.page <= 100000 ? spot : null;
   title = name;
   lastRevision = storedRevision;
   repairPending = recovered;
@@ -518,11 +531,50 @@ const newBook = serializeNotebookSwitch(async () => {
   await flush();
 });
 const pagesPanel = $("pages-panel");
+function visitPage(p) {
+  if (Math.abs(view.scrollTop - p * H * scale) <= 1) return;
+  if (!writingSpot) {
+    const spot = currentSpot(), after = pagesOpening?.after;
+    writingSpot = after && spot.zoom === after.zoom &&
+      Math.abs(spot.x - after.x) * scale <= 1 && Math.abs(spot.y - after.y) * scale <= 1
+      ? {...pagesOpening.before, closePagesOnReturn: true} : spot;
+  }
+  pagesOpening = null;
+  finishText();
+  jumpPage(p);
+}
+$("back-to-writing").onclick = () => {
+  if (!writingSpot) return;
+  finishText();
+  const spot = writingSpot;
+  if (spot.closePagesOnReturn === true && !pagesPanel.hidden) togglePages();
+  writingSpot = null;
+  zoom = spot.zoom;
+  pages = Math.max(pages, Math.ceil(spot.y / H) + 2);
+  resize();
+  view.scrollTo(spot.x * scale, spot.y * scale);
+  refresh();
+  sheet.focus({preventScroll: true});
+  recordView(true);
+};
+
 function jumpPage(p) {
   resize();
   view.scrollTo(view.scrollLeft, p * H * scale);
   refresh();
   recordView();
+}
+function trackPageOrder(order, oldCount) {
+  const inverse = Array(oldCount).fill(null);
+  for (const [destination, original] of order.entries()) {
+    if (original != null) inverse[original] = destination;
+  }
+  if (writingSpot && writingSpot.page < oldCount) {
+    const page = inverse[writingSpot.page];
+    writingSpot = page == null ? null : {...writingSpot, page,
+      y: Math.max(0, writingSpot.y + (page - writingSpot.page) * H)};
+  }
+  return inverse;
 }
 function organizePage(action, p, to) {
   finishText();
@@ -549,6 +601,7 @@ function organizePage(action, p, to) {
   }
   recordUndo({
     document: book,
+    order: trackPageOrder(order, count),
     label:
       action === "delete"
         ? "Delete page"
@@ -563,21 +616,29 @@ function organizePage(action, p, to) {
   jumpPage(target);
 }
 const updateSidebar = pageSidebar(pagesPanel, {
-  jump: jumpPage,
+  jump: visitPage,
   change: organizePage,
 });
-$("page").onclick = () => {
+function togglePages() {
+  const before = currentSpot();
+  pagesOpening = null;
   pagesPanel.hidden = !pagesPanel.hidden;
   $("page").setAttribute("aria-expanded", String(!pagesPanel.hidden));
   resize();
   refresh();
-};
+  if (!pagesPanel.hidden && !writingSpot) pagesOpening = {before, after: currentSpot()};
+}
+$("page").onclick = togglePages;
 function refreshPageControls() {
   const page = currentPage();
   if (highlightedPage !== null && highlightedPage !== page) {
     if (popupKind === "study" || popupKind === "single-study") closePop();
     clearStudyHighlights();
   }
+  const back = $("back-to-writing");
+  back.disabled = !writingSpot;
+  back.title = writingSpot ? "Return to your writing on page " + (writingSpot.page + 1)
+    : "Choose a page thumbnail to save your current view.";
   updateSidebar(book, source, page);
   const label = "Page " + (page + 1);
   if ($("page").textContent !== label) $("page").textContent = label;

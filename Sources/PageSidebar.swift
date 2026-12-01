@@ -26,6 +26,14 @@ final class PageSidebar: NSView, NSTableViewDataSource, NSTableViewDelegate {
   private var updating = false
   var thumbnail: ((Int, [NoteObject]) -> NSImage?)?
   var jump: ((Int) -> Void)?
+  var returnToWriting: (() -> Void)?
+  private let backButton = ChromeButton("Back to writing", style: .outlined, target: nil, action: nil)
+  func updateWritingSpot(_ spot: WritingSpot?) {
+    backButton.isEnabled = spot != nil
+    backButton.toolTip = spot.map { "Return to your writing on page " + String($0.page + 1) }
+      ?? "Choose a page thumbnail to save your current view."
+  }
+  @objc private func goBack() { returnToWriting?() }
   var action: ((String, Int) -> Void)?
   var reorder: ((Int, Int) -> Void)?
   private let dragType = NSPasteboard.PasteboardType("app.gridnote.page-row")
@@ -72,7 +80,11 @@ final class PageSidebar: NSView, NSTableViewDataSource, NSTableViewDelegate {
       buttons.append(b)
     }
     let title = chromeLabel("Pages", size: 13, weight: .semibold)
-    for child in [title, scroll, bar] {
+    backButton.target = self
+    backButton.action = #selector(goBack)
+    backButton.controlHeight = 26
+    updateWritingSpot(nil)
+    for child in [title, scroll, bar, backButton] {
       child.translatesAutoresizingMaskIntoConstraints = false
       addSubview(child)
     }
@@ -82,7 +94,10 @@ final class PageSidebar: NSView, NSTableViewDataSource, NSTableViewDelegate {
       bar.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 5),
       bar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: inset),
       bar.widthAnchor.constraint(equalToConstant: Self.openWidth - 2 * inset),
-      scroll.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 8),
+      backButton.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 5),
+      backButton.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
+      backButton.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
+      scroll.topAnchor.constraint(equalTo: backButton.bottomAnchor, constant: 6),
       scroll.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
       scroll.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
       scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
