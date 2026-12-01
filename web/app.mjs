@@ -1834,6 +1834,15 @@ function placeEditor() {
 function updateEditActions() {
   const active = mobileSurface && !!editing;
   const cell = editing?.parent?.table;
+  if (cell) {
+    const row = 1 + Math.floor(editing.cell / cell.columns), column = 1 + editing.cell % cell.columns;
+    editor.setAttribute("aria-label", `Table, row ${row}, column ${column}`);
+    $("edit-position").textContent = `Row ${row} · Column ${column}`;
+  } else if (editing) {
+    const code = editing.object.codeStyle != null;
+    editor.setAttribute("aria-label", code ? "Code block" : "Notebook text");
+    $("edit-position").textContent = code ? "Code" : "Text";
+  }
   $("edit-actions").hidden = !active;
   document.body.classList.toggle("editing-touch", active);
   if (!active) {
@@ -1843,9 +1852,6 @@ function updateEditActions() {
   $("previous-cell").hidden = $("next-cell").hidden = !cell;
   $("previous-cell").disabled = !cell || editing.cell === 0;
   $("next-cell").disabled = !cell || editing.cell + 1 === cell.cells.length;
-  $("edit-position").textContent = cell
-    ? "Row " + (1 + Math.floor(editing.cell / cell.columns)) + " · Column " + (1 + editing.cell % cell.columns)
-    : (editing.object.codeStyle != null ? "Code" : "Text");
   keepEditorVisible();
 }
 function keepEditorVisible() {
@@ -1879,23 +1885,23 @@ for (const [id, delta] of [["previous-cell", -1], ["next-cell", 1]]) {
 }
 $("edit-done").onmousedown = e => e.preventDefault();
 $("edit-done").onclick = () => { finishText(); refresh(); };
-function startText(p, old, caret, length = 0) {
+function startText(p, old, caret, length = 0, cellEdit) {
   const prefs = settings(),
     at = [clamp(p[0], 4, W - 94), Math.max(0, p[1])],
     o = old || textObject(null, "", at, prefs.textSize, inks[prefs.textInk]);
   if (!old && prefs.code) o.codeStyle = true;
-  editing = { object: o, existing: !!old };
+  editing = { object: o, existing: !!old, ...cellEdit };
   selection = old && tool === "selector" ? new Set([old.id]) : new Set();
   editor.value = o.content.text._0;
   editor.hidden = false;
   editor.dir = "auto";
   placeEditor();
+  updateEditActions();
   editor.focus({ preventScroll: true });
   editor.setSelectionRange(
     caret ?? editor.value.length,
     (caret ?? editor.value.length) + length,
   );
-  updateEditActions();
   recordView();
   draw();
 }
@@ -1959,12 +1965,7 @@ function startCell(o, i, caret, length = 0) {
         },
       },
     };
-  startText(frame[0], proxy, caret, length);
-  editing.parent = o;
-  editing.cell = i;
-  placeEditor();
-  updateEditActions();
-  recordView();
+  startText(frame[0], proxy, caret, length, { parent: o, cell: i });
 }
 function finishText(cancel = false) {
   if (!editing) return;

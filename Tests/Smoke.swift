@@ -841,6 +841,8 @@ import WebKit
     send(.leftMouseDown, cell)
     send(.leftMouseUp, cell)
     expect(canvas.editor != nil, "one Selector tap edits a table cell")
+    expect(canvas.editor?.accessibilityLabel() == "Table, row 1, column 1",
+      "the active table cell exposes its row and column")
     canvas.editor?.insertText("Voltage", replacementRange: NSRange(location: 0, length: 0))
     expect(
       canvas.saveSnapshot.objects.last?.table?.cells.first == "Voltage",
@@ -860,6 +862,8 @@ import WebKit
     expect(
       key("\t", 48) == nil && canvas.editor?.string == "",
       "Tab commits the cell and opens its neighbor")
+    expect(canvas.editor?.accessibilityLabel() == "Table, row 1, column 2",
+      "the accessible label follows keyboard navigation")
     canvas.editor?.insertText("Current", replacementRange: NSRange(location: 0, length: 0))
     canvas.chooseTool(.text)
     canvas.changeFormat(table: false) {
