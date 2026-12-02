@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as scratch:
             else:
                 raise RuntimeError("The packaged notebook did not respond")
             env = dict(os.environ, GRIDNOTE_URL=address)
-            tests = ["browser.cjs", "writer.cjs", "formatting.cjs", "image-layout.cjs", "insert-space.cjs", "selection-scroll.cjs", "back-to-writing.cjs", "layout.cjs", "logic.cjs", "updates.cjs"]
+            tests = ["browser.cjs", "writer.cjs", "pen-contact.cjs", "formatting.cjs", "image-layout.cjs", "insert-space.cjs", "selection-scroll.cjs", "back-to-writing.cjs", "layout.cjs", "logic.cjs", "updates.cjs"]
             if env.get("ENGINE") == "webkit":
                 tests.extend(["ipad.cjs", "organizer.cjs", "lecture.cjs"])
             elif env.get("ENGINE", "chromium") == "chromium":

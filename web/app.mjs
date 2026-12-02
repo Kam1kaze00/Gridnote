@@ -1696,8 +1696,17 @@ function touchMove(e) {
   if (touches.size >= 2) refresh();
   return true;
 }
+function belongsToOtherPointer(e) {
+  return penContact !== null && e.pointerId !== penContact;
+}
+function beginPenContact(e) {
+  if (touches.size) cancelGesture(false);
+  touches.clear();
+  touchGesture = null;
+  penContact = e.pointerId;
+}
 document.addEventListener("pointerover", (e) => {
-  if (e.pointerType !== "pen") return;
+  if (e.pointerType !== "pen" || belongsToOtherPointer(e)) return;
   const previous = device;
   observePointer(e);
   if (book && previous !== device) {
@@ -1707,15 +1716,16 @@ document.addEventListener("pointerover", (e) => {
 });
 sheet.onpointerdown = (e) => {
   if (!book) return;
-  observePointer(e);
   e.preventDefault();
+  if (belongsToOtherPointer(e)) return;
+  observePointer(e);
   closePop();
   if (isSelectionDrag(gesture) && gesture.pointer !== e.pointerId &&
       (e.pointerType !== "touch" || !touches.size)) return;
   if (e.pointerType === "touch" && touchBegin(e)) return;
   if (e.pointerType === "pen" && e.button === 5) {
     armed = true;
-    penContact = e.pointerId;
+    beginPenContact(e);
     capture(e.pointerId);
     begin(point(e), e);
     refresh();
@@ -1724,11 +1734,7 @@ sheet.onpointerdown = (e) => {
   const handled = barrel(e);
   if (handled) return;
   if (e.button !== 0 && e.button !== 5) return;
-  if (e.pointerType === "pen") {
-    penContact = e.pointerId;
-    touches.clear();
-    touchGesture = null;
-  }
+  if (e.pointerType === "pen") beginPenContact(e);
   if (space) {
     finishGesture();
     gesture = { type: "pan", last: e.clientY };
@@ -1746,7 +1752,7 @@ sheet.onpointerdown = (e) => {
   }
 };
 sheet.onpointermove = (e) => {
-  if (!book) return;
+  if (!book || belongsToOtherPointer(e)) return;
   if (e.pointerType === "touch" && touchMove(e)) return;
   if (isSelectionDrag(gesture) && gesture.pointer !== e.pointerId) return;
   if (
@@ -1787,10 +1793,9 @@ sheet.onpointermove = (e) => {
   } else if (effective() === "eraser") draw();
 };
 sheet.onpointerup = (e) => {
-  if (!book) return;
+  if (!book || belongsToOtherPointer(e)) return;
   if (e.pointerType === "touch") {
-    if (penContact !== null) return;
-    touches.delete(e.pointerId);
+    if (!touches.delete(e.pointerId)) return;
     if (touchGesture) {
       const tap =
         touchGesture.tap &&
@@ -1842,8 +1847,8 @@ sheet.onpointerup = (e) => {
   refresh();
 };
 sheet.onpointercancel = (e) => {
-  if ((penContact !== null && e.pointerId !== penContact) ||
-      (gesture?.pointer != null && gesture.pointer !== e.pointerId)) {
+  if (e.pointerType === "touch" && !touches.has(e.pointerId)) return;
+  if (belongsToOtherPointer(e) || (gesture?.pointer != null && gesture.pointer !== e.pointerId)) {
     touches.delete(e.pointerId);
     return;
   }
@@ -1852,13 +1857,18 @@ sheet.onpointercancel = (e) => {
   refresh();
 };
 sheet.onlostpointercapture = (e) => {
+  if (penContact === e.pointerId) {
+    sheet.onpointercancel(e);
+    return;
+  }
   if ((isSelectionDrag(gesture) || gesture?.type === "insertSpace") && gesture.pointer === e.pointerId) {
     cancelGesture(false);
     endTransient();
     refresh();
   }
 };
-sheet.onpointerleave = () => {
+sheet.onpointerleave = (e) => {
+  if (belongsToOtherPointer(e)) return;
   stylusCursor = null;
   draw();
 };
