@@ -42,7 +42,7 @@ async function copySelectedNote(page) {
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"], {origin:new URL(page.url()).origin});
     await menu();
     await copy();
-    const outside = await page.context().newPage();
+    const outside = await page.context().browser().newPage();
     try {
       await outside.setContent("<textarea aria-label='Other app'></textarea>");
       const target = outside.getByRole("textbox");
