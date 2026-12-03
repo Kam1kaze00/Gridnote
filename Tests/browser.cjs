@@ -258,6 +258,21 @@ async function main() {
       null,
       { timeout: 120000 },
     );
+    const localAccount = new URL(page.url()).origin === "http://127.0.0.1:48765";
+    if (localAccount) {
+      // Supply the initial status before Solve opens, even on a signed-in developer Mac.
+      await page.evaluate(() => {
+        const fetchOriginal = window.fetch;
+        window.tutorActions = [];
+        window.fetch = async (url, options) => {
+          if (url !== "./api/chatgpt") return fetchOriginal(url, options);
+          const req = JSON.parse(options.body);
+          if (req.action === "status") return Response.json({connected: false});
+          window.tutorActions.push(req);
+          return Response.json({connected: true, answer: req.action === "ask" ? "The worked answer is four." : undefined});
+        };
+      });
+    }
     await tap(86, 287);
     assert.match(await page.locator(".study-answer").innerText(), /x = 4/);
     const hasTutor = ["http://127.0.0.1:48765", "http://127.0.0.1:8765", "http://localhost:8765"]
@@ -277,17 +292,7 @@ async function main() {
     await page.waitForFunction(() => !!window.copiedExercise);
     assert.equal(await page.evaluate(() => window.copiedExercise), await page.getByLabel("Recognized exercise").inputValue());
     assert.equal(context.pages().length,windows);
-    if (new URL(page.url()).origin === "http://127.0.0.1:48765") {
-      await page.evaluate(() => {
-        const fetchOriginal = window.fetch;
-        window.tutorActions = [];
-        window.fetch = async (url, options) => {
-          if (url !== "./api/chatgpt") return fetchOriginal(url,options);
-          const req = JSON.parse(options.body);
-          window.tutorActions.push(req);
-          return Response.json({connected: true, answer: req.action === "ask" ? "The worked answer is four." : undefined});
-        };
-      });
+    if (localAccount) {
       await page.getByRole("button",{name:"Ask AI",exact:true}).click();
       await page.waitForFunction(() => document.querySelector(".study-answer")?.textContent==="The worked answer is four.");
       const requests = await page.evaluate(() => window.tutorActions);

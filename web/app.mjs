@@ -2216,21 +2216,34 @@ function placeImage(object, preferred, page, camera = false) {
     view.scrollLeft = Math.max(0, (x - G) * scale);
 }
 let clipObjects = [];
-function copySelection(e) {
-  if (!selection.size) return false;
-  clipObjects = selected();
-  const value = JSON.stringify(clipObjects);
-  if (e?.clipboardData) {
-    e.clipboardData.setData("application/x-gridnote-objects", value);
-    e.clipboardData.setData(
-      "text/plain",
-      clipObjects.length === 1 && kind(clipObjects[0]) === "text"
-        ? clipObjects[0].content.text._0
-        : "Gridnote selection",
-    );
-    e.preventDefault();
+function clipboardText(objects) {
+  if (objects.length === 1 && kind(objects[0]) === "text") {
+    const object = objects[0];
+    if (!object.table || object.content.text._0) return object.content.text._0;
   }
+  return "Gridnote selection";
+}
+function copySelection(e) {
+  if (!selection.size || !e.clipboardData) return false;
+  clipObjects = selected();
+  e.clipboardData.setData("application/x-gridnote-objects", JSON.stringify(clipObjects));
+  e.clipboardData.setData("text/plain", clipboardText(clipObjects));
+  e.preventDefault();
   return true;
+}
+async function copyFromMenu() {
+  sheet.focus({preventScroll: true});
+  // The native copy event carries the same app-specific format as the keyboard shortcut.
+  try {
+    if (document.execCommand?.("copy")) return;
+  } catch { /* Some browser hosts allow only plain-text clipboard writes. */ }
+  clipObjects = selected();
+  if (!clipObjects.length) return;
+  try {
+    await navigator.clipboard.writeText(clipboardText(clipObjects));
+  } catch {
+    notify("Copied in Gridnote. Use Paste copy in the selection menu.");
+  }
 }
 function pasteCopies(items) {
   if (!items?.length) return;
@@ -3194,10 +3207,7 @@ function fitSelectedImage() {
 }
 function selectionMenu() {
   openPop($("selection"), "selection", "Selection", () => {
-    menuAction("Copy", () => {
-      copySelection();
-      navigator.clipboard?.writeText("Gridnote selection").catch(() => {});
-    });
+    menuAction("Copy", copyFromMenu);
     menuAction(
       "Paste copy",
       () => pasteCopies(clipObjects),

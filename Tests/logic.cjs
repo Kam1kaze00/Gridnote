@@ -23,6 +23,80 @@ async function editHistory(page) {
   });
 }
 
+async function copySelectedNote(page) {
+  await page.click("#new");
+  const value = "V = IR — measured at 22 °C";
+  await page.keyboard.press("r");
+  const sheet = page.locator("#sheet"), box = await sheet.boundingBox();
+  await page.mouse.click(box.x + 100, box.y + 100);
+  await page.fill("#editor", value);
+  await page.keyboard.press("Control+Enter");
+  await sheet.focus();
+  await page.keyboard.press("Control+a");
+  const menu = () => page.click("#selection");
+  const copy = () => page.locator("#popover").getByRole("button", {name:"Copy", exact:true}).click();
+
+  // Run an actual system paste on the disposable Linux CI runner.
+  if (process.env.GITHUB_ACTIONS === "true" && process.platform === "linux" &&
+      page.context().browser().browserType().name() === "chromium") {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], {origin:new URL(page.url()).origin});
+    await menu();
+    await copy();
+    const outside = await page.context().browser().newPage();
+    try {
+      await outside.setContent("<textarea aria-label='Other app'></textarea>");
+      const target = outside.getByRole("textbox");
+      await target.focus();
+      await outside.keyboard.press("Control+v");
+      await outside.waitForFunction(expected => document.querySelector("textarea").value === expected, value);
+    } finally {
+      await outside.close();
+      await page.bringToFront();
+    }
+  }
+
+  // Exercise both clipboard paths without changing the host's clipboard.
+  await page.evaluate(() => {
+    let commandAllowed = true;
+    const formats = new DataTransfer();
+    Object.defineProperty(navigator, "clipboard", {configurable:true, value:{
+      writeText: async text => { formats.clearData(); formats.setData("text/plain", text); },
+    }});
+    document.execCommand = command => {
+      if (command !== "copy" || !commandAllowed) return false;
+      formats.clearData();
+      const e = new Event("copy", {bubbles:true, cancelable:true});
+      Object.defineProperty(e, "clipboardData", {value:formats});
+      document.activeElement.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    window.testClipboard = {
+      text: () => formats.getData("text/plain"),
+      objects: () => JSON.parse(formats.getData("application/x-gridnote-objects") || "[]"),
+      useTextOnly: () => { commandAllowed = false; formats.clearData(); },
+    };
+  });
+  await menu();
+  await copy();
+  assert.equal(await page.evaluate(() => window.testClipboard.text()), value,
+    "a selected note must paste as its actual text outside Gridnote");
+  const [source] = await page.evaluate(() => window.testClipboard.objects());
+  assert.equal(source.content.text._0, value, "the same copy also contains the editable object");
+
+  await page.evaluate(() => window.testClipboard.useTextOnly());
+  await menu();
+  await copy();
+  assert.equal(await page.evaluate(() => window.testClipboard.text()), value);
+  await menu();
+  await page.locator("#popover").getByRole("button", {name:"Paste copy", exact:true}).click();
+  await waitForStoredValue(page, async expected => {
+    const s = await import("./store.mjs");
+    const items = (await s.loadRecord(await s.loadState("last")))?.book.objects;
+    return items?.length === 2 && items[0].id !== items[1].id &&
+      items.every(o => o.content.text?._0 === expected);
+  }, value);
+}
+
 async function lastPage(page) {
   await page.click("#new");
   await page.click("#page");
@@ -445,7 +519,7 @@ async function backupRecovery(page) {
     engine === "chromium" && process.env.BROWSER_BIN ? { executablePath: process.env.BROWSER_BIN } : {});
   try {
     const failures = [];
-    for (const check of [interruptedErase, pageEdgeInk, backgroundSave, thumbnailJump, croppedExercises, editHistory, lastPage, inheritedPaper, backupRecovery, editDuringPDFOpen, unusedPage, staleView, keyboardActions, previewClipboard, exportWhileSwitching, imagesWhileSwitching, partialImageImport]) {
+    for (const check of [interruptedErase, pageEdgeInk, backgroundSave, thumbnailJump, croppedExercises, editHistory, copySelectedNote, lastPage, inheritedPaper, backupRecovery, editDuringPDFOpen, unusedPage, staleView, keyboardActions, previewClipboard, exportWhileSwitching, imagesWhileSwitching, partialImageImport]) {
       const page = await browser.newPage({ viewport: { width: 1024, height: 768 } });
       try {
         await page.goto(process.env.GRIDNOTE_URL);
