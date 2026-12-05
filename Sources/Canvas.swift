@@ -1514,17 +1514,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
       insertCopies(objects)
       return
     }
-    if let data = clipboard.data(forType: .png) ?? clipboard.data(forType: .tiff) {
-      importImage(data)
-      return
-    }
-    if let urls = clipboard.readObjects(
-      forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
-      !urls.isEmpty
-    {
-      for url in urls { importImage(from: url) }
-      return
-    }
+    if importImages(from: clipboard) { return }
     if let text = clipboard.string(forType: .string),
       !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     {
@@ -1597,21 +1587,37 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
     insert(copies, name: "Paste Selection")
   }
 
-  func importImage(from url: URL, at location: CGPoint? = nil) {
-    do { importImage(try Data(contentsOf: url), at: location) } catch {
-      reportError?("Couldn’t import the image", error)
+  func importImages(from urls: [URL], at location: CGPoint? = nil) {
+    let origin = location ?? insertionOrigin
+    var previous: CGRect?
+    for url in urls {
+      do {
+        let data = try Data(contentsOf: url)
+        if let frame = importImage(data, at: origin, pageY: location?.y, after: previous) {
+          previous = frame
+        }
+      } catch { reportError?("Couldn’t import the image", error) }
     }
   }
 
-  private func importImage(_ data: Data, at location: CGPoint? = nil) {
+  @discardableResult
+  private func importImage(_ data: Data, at location: CGPoint? = nil, pageY: CGFloat? = nil,
+    after previous: CGRect? = nil) -> CGRect?
+  {
     do {
       let image = try PaperRenderer.importImage(data)
       let object = NoteObject(frame: CGRect(origin: .zero, size: image.size), content: .image(image.data))
-      placeImage(object, near: location ?? insertionOrigin, pageY: location?.y)
-    } catch { reportError?("Couldn’t use that image", error) }
+      return placeImage(object, near: location ?? insertionOrigin, pageY: pageY, after: previous)
+    } catch {
+      reportError?("Couldn’t use that image", error)
+      return nil
+    }
   }
 
-  private func placeImage(_ object: NoteObject, near origin: CGPoint, pageY: CGFloat? = nil) {
+  @discardableResult
+  private func placeImage(_ object: NoteObject, near origin: CGPoint, pageY: CGFloat? = nil,
+    after previous: CGRect? = nil) -> CGRect
+  {
     let visible = visibleRect
     let viewport = visible.isEmpty ? paperSize : visible.size
     let ptPerMM = 72.0 / 25.4
@@ -1619,14 +1625,24 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
     let maxHeight = min(100 * ptPerMM, viewport.height * 0.6)
     let size = object.frame.size
     let factor = min(1, maxWidth / size.width, maxHeight / size.height)
-    let focus = pageY ?? (visible.minY + min(visible.height * 0.24, 85))
-    let top = max(0, floor(focus / paperSize.height)) * paperSize.height
+    let focus = previous?.minY ?? pageY ?? (visible.minY + min(visible.height * 0.24, 85))
+    var top = max(0, floor(focus / paperSize.height)) * paperSize.height
+    let height = size.height * factor
+    var y = origin.y
+    if let previous {
+      y = previous.maxY + paperGrid
+      if y + height > top + paperSize.height - paperGrid {
+        top += paperSize.height
+        y = top + paperGrid
+      }
+    }
     let point = CGPoint(
       x: max(paperGrid, min(origin.x, paperSize.width - paperGrid - size.width * factor)),
-      y: max(top + paperGrid, min(origin.y, top + paperSize.height - paperGrid - size.height * factor)))
+      y: max(top + paperGrid, min(y, top + paperSize.height - paperGrid - height)))
     let placed = object.transformed(from: object.frame.origin, scale: factor, offset: point - object.frame.origin)
     insert([placed], name: "Insert Image")
     scrollToVisible(placed.frame)
+    return placed.frame
   }
 
   override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -1635,19 +1651,23 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
   }
 
   override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-    let pb = sender.draggingPasteboard
     let point = convert(sender.draggingLocation, from: nil)
-    if let data = pb.data(forType: .png) ?? pb.data(forType: .tiff) {
-      importImage(data, at: point)
-      return true
+    return importImages(from: sender.draggingPasteboard, at: point)
+  }
+
+  private func importImages(from pasteboard: NSPasteboard, at location: CGPoint? = nil) -> Bool {
+    let urls = pasteboard.readObjects(
+      forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    if urls.count > 1 {
+      importImages(from: urls, at: location)
+    } else if let data = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff) {
+      importImage(data, at: location, pageY: location?.y)
+    } else if !urls.isEmpty {
+      importImages(from: urls, at: location)
+    } else {
+      return false
     }
-    if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-      as? [URL], !urls.isEmpty
-    {
-      for url in urls { importImage(from: url, at: point) }
-      return true
-    }
-    return false
+    return true
   }
 
   private func textObject(at point: CGPoint, text: String = "") -> NoteObject {

@@ -1362,6 +1362,30 @@ import WebKit
         pump(1.0)
       }
     }
+    do {
+      let photo = qa.appendingPathComponent("exercise.png")
+      let before = canvas.notebook.objects.count
+      let dropPoint = CGPoint(x: 40, y: paperSize.height - paperGrid)
+      canvas.importImages(from: [photo, photo, photo], at: dropPoint)
+      let frames = canvas.notebook.objects.dropFirst(before).map(\.frame)
+      expect(frames.count == 3, "all three worksheet photos import")
+      expect(frames[0].maxY <= paperSize.height - paperGrid + 0.01 &&
+        abs(frames[1].minY - (paperSize.height + paperGrid)) < 0.01 &&
+        abs(frames[2].minY - (frames[1].maxY + paperGrid)) < 0.01,
+        "imported photos flow in order with a grid square between them and stay inside A4")
+      owner.undoEdit(nil)
+      expect(canvas.notebook.objects.count == before + 2, "undo removes the last imported photo")
+      owner.redoEdit(nil)
+      expect(canvas.notebook.objects.last?.frame == frames.last, "redo restores the photo at the same position")
+      let second = qa.appendingPathComponent("second-diagram.png")
+      try FileManager.default.copyItem(at: photo, to: second)
+      pb.clearContents()
+      pb.writeObjects([photo as NSURL, second as NSURL])
+      canvas.paste(nil)
+      let pasted = canvas.notebook.objects.suffix(2).map(\.frame)
+      expect(canvas.notebook.objects.count == before + 5 && pasted.last!.minY > pasted.first!.maxY,
+        "pasting two image files preserves both photos and their spacing")
+    }
     print("Finished \(checks) checks.")
     win.orderOut(nil)
   }

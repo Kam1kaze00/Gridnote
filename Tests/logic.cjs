@@ -402,11 +402,14 @@ async function partialImageImport(page) {
   ]);
   await page.locator("#notice").waitFor();
   assert.match(await page.locator("#notice").textContent(), /unreadable\.png/);
-  await waitForStoredValue(page, async () => {
+  const frames = await waitForStoredValue(page, async () => {
     const s = await import("./store.mjs");
     const saved = await s.loadRecord(await s.loadState("last"));
-    return saved?.book.objects.filter(o => o.content.image).length === 2;
+    const photos = saved?.book.objects.filter(o => o.content.image);
+    return photos?.length === 2 && photos.map(o => o.frame);
   });
+  assert(frames[1][0][1] >= frames[0][0][1] + frames[0][1][1] + 1,
+    "the next readable image is placed below the first after a file fails");
 }
 
 async function imagesWhileSwitching(page) {
