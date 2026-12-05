@@ -2139,9 +2139,11 @@ function importImages(files, { page = currentPage(), point = insertion(), camera
   if (!files.length) return;
   const task = (async () => {
     const failed = [];
+    let previous;
     for (const file of files) {
       try {
-        await insertImage(file, page, point, camera);
+        const object = await readImage(file);
+        previous = placeImage(object, point, page, camera, previous);
       } catch (error) {
         failed.push({ name: file.name || "image", error });
       }
@@ -2155,7 +2157,7 @@ function importImages(files, { page = currentPage(), point = insertion(), camera
   pendingImageImports.add(task);
   return task.finally(() => pendingImageImports.delete(task));
 }
-async function insertImage(file, page, point, camera) {
+async function readImage(file) {
   const url = URL.createObjectURL(file),
     img = new Image();
   try {
@@ -2187,18 +2189,25 @@ async function insertImage(file, page, point, camera) {
         throw Error("The image is too large to decode on this device.");
       data = bytes64(new Uint8Array(await blob.arrayBuffer()));
     }
-    const object = { id: uid(), frame: [[0, 0], natural], content: { image: { _0: data } } };
-    placeImage(object, point, page, camera);
+    return { id: uid(), frame: [[0, 0], natural], content: { image: { _0: data } } };
   } finally {
     URL.revokeObjectURL(url);
   }
 }
-function placeImage(object, preferred, page, camera = false) {
+function placeImage(object, preferred, page, camera = false, previous) {
   const visibleWidth = view.clientWidth / scale || W, visibleHeight = view.clientHeight / scale || H;
   const [width, height] = initialImageSize(object.frame[1], visibleWidth, visibleHeight);
-  const top = page * H, maxY = top + H - G - height;
+  let top = page * H;
   let [x, y] = preferred;
-  if (camera) {
+  if (previous) {
+    top = Math.floor(previous[0][1] / H) * H;
+    y = previous[0][1] + previous[1][1] + G;
+    if (y + height > top + H - G) {
+      top += H;
+      y = top + G;
+    }
+  } else if (camera) {
+    const maxY = top + H - G - height;
     const last = book.objects
       .filter(o => o.frame[0][1] >= top && o.frame[0][1] < top + H)
       .reduce((end, o) => Math.max(end, o.frame[0][1] + o.frame[1][1]), top + 2 * G);
@@ -2206,7 +2215,7 @@ function placeImage(object, preferred, page, camera = false) {
     y = Math.max(view.scrollTop / scale + 2 * G, last + G <= maxY ? last + G : top + 2 * G);
   }
   x = clamp(x, G, W - G - width);
-  y = clamp(y, top + G, maxY);
+  y = clamp(y, top + G, top + H - G - height);
   const [anchor, size] = object.frame;
   const placed = transform(object, anchor, width / size[0], x - anchor[0], y - anchor[1]);
   replaceObjects([placed], "Insert image");
@@ -2214,6 +2223,7 @@ function placeImage(object, preferred, page, camera = false) {
     view.scrollTop = Math.max(0, (y - G) * scale);
   if (x < view.scrollLeft / scale || x + width > view.scrollLeft / scale + visibleWidth)
     view.scrollLeft = Math.max(0, (x - G) * scale);
+  return placed.frame;
 }
 let clipObjects = [];
 function clipboardText(objects) {

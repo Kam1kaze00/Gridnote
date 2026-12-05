@@ -1063,7 +1063,7 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     panel.allowedContentTypes = [.image]
     panel.allowsMultipleSelection = true
     panel.beginSheetModal(for: window!) { [weak self] response in
-      if response == .OK { for url in panel.urls { self?.canvas.importImage(from: url) } }
+      if response == .OK { self?.canvas.importImages(from: panel.urls) }
     }
   }
 

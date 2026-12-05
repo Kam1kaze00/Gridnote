@@ -127,6 +127,32 @@ const engines = require("playwright");
     assert(nearBreak[0][1] + nearBreak[1][1] <= 2 * H - 5 * 72 / 25.4 + 0.1);
     await pasteBitmap(80, 40);
     await waitFrame(f => Math.abs(f[1][0] - 60) < 0.1 && Math.abs(f[1][1] - 30) < 0.1);
+    // A batch placed near a page break continues below the preceding photo or on the next sheet.
+    const countImages = () => page.evaluate(async () => {
+      const s = await import("./store.mjs");
+      return (await s.loadRecord(await s.loadState("last"))).book.objects.filter(o => o.content.image).length;
+    });
+    const beforeBatch = await countImages();
+    const portraitFile = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 400;
+      canvas.height = 1600;
+      return canvas.toDataURL().split(",")[1];
+    });
+    await page.setInputFiles("#imagefile", Array.from({length: 8}, (_, i) => ({
+      name: "worksheet-" + i + ".png", mimeType: "image/png", buffer: Buffer.from(portraitFile, "base64"),
+    })));
+    const batch = await require("./wait-for-storage.cjs")(page, async start => {
+      const s = await import("./store.mjs");
+      const photos = (await s.loadRecord(await s.loadState("last"))).book.objects.filter(o => o.content.image);
+      return photos.length === start + 8 && photos.slice(start).map(o => o.frame);
+    }, beforeBatch);
+    const pageOf = f => Math.floor(f[0][1] / H);
+    assert(pageOf(batch.at(-1)) > pageOf(batch[0]), "the batch reaches another A4 sheet");
+    batch.forEach(([[, y], [, h]], i) => {
+      assert(y + h < (pageOf(batch[i]) + 1) * H, "each complete photo fits on its page");
+      if (i) assert(y >= batch[i-1][0][1] + batch[i-1][1][1] + 1, "both photos remain visible");
+    });
     const measured = await page.evaluate(async () => {
       const { imageSize } = await import("./image-size.mjs");
       const { resizeGuides } = await import("./blocks.mjs");
