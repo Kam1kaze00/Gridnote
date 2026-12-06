@@ -29,12 +29,16 @@ final class NotebookUITests: XCTestCase {
         XCTAssertTrue(saved.waitForExistence(timeout: 15))
         let preview = app.buttons["Preview PDF"].firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 15))
+        // WebKit exposes pressed HTML buttons as switches in the iPad accessibility tree.
+        func control(_ name: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format:"label == %@",name)).firstMatch
+        }
         let refButton = app.buttons["Reference photos"].firstMatch
         refButton.tap()
         XCTAssertTrue(app.buttons["Add photos…"].firstMatch.waitForExistence(timeout: 10))
         app.buttons["Hide references"].firstMatch.tap()
         // Select the worksheet photo in the bundled disposable example.
-        app.buttons["Selector"].firstMatch.tap()
+        control("Selector").tap()
         let paper = app.descendants(matching: .any).matching(NSPredicate(format:"label == %@", "Notebook paper")).firstMatch
         XCTAssertTrue(paper.waitForExistence(timeout: 12))
         let p = paper.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx:paper.frame.width*0.74,dy:paper.frame.width*0.17))
@@ -48,21 +52,21 @@ final class NotebookUITests: XCTestCase {
         app.buttons["+90°"].firstMatch.tap()
         corner.tap()
         app.buttons["Keep as reference"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Page selection"].firstMatch.waitForExistence(timeout: 10))
-        app.buttons["Clip"].firstMatch.tap()
+        XCTAssertTrue(control("Page selection").waitForExistence(timeout: 10))
+        control("Clip").tap()
         let batch = app.descendants(matching:.any).matching(NSPredicate(format:"label == %@", "Keep clipping this photo")).firstMatch
         XCTAssertTrue(batch.waitForExistence(timeout: 8))
         batch.tap()
-        let photo = app.images["Current reference photo"].firstMatch
+        let photo = control("Current reference photo")
         XCTAssertTrue(photo.waitForExistence(timeout: 8))
         for (index,x) in [0.12,0.40].enumerated() {
             let start = photo.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.12))
             let end = photo.coordinate(withNormalizedOffset: CGVector(dx: x + 0.36, dy: 0.55))
             start.press(forDuration: 0.12, thenDragTo: end)
             let name = "Clip " + String(index + 1)
-            XCTAssertTrue(app.buttons[name].firstMatch.waitForExistence(timeout: 8),app.debugDescription)
+            XCTAssertTrue(control(name).waitForExistence(timeout: 8),app.debugDescription)
         }
-        app.buttons["Done"].firstMatch.tap()
+        control("Done").tap()
         let referenceShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         referenceShot.name = "Gridnote-iPad-Reference"
         referenceShot.lifetime = .keepAlways

@@ -238,6 +238,8 @@
           row = document.createElement("button");
           row.dataset.id = entry.id;
           row.append(canvas(1, 1), document.createElement("span"));
+          row.firstChild.setAttribute("aria-hidden","true");
+          row.setAttribute("aria-label",entry.name);
           row.lastChild.textContent = entry.name;
           row.title = entry.name;
           row.onclick = () => select(entry.id);
