@@ -3845,6 +3845,11 @@ let referenceRegion=null,rotationDrag=null;
 function referenceVisibility(open){
   referencePanel.hidden=!open;$("stage").classList.toggle("with-references",open);
   $("references").setAttribute("aria-expanded",String(open));
+  // The paper and its hit targets must use the same scale on the first pointer event.
+  if (book && !document.body.classList.contains("launching")) {
+    resize();
+    positionSelectionActions();
+  }
 }
 const references=GridnoteReferences.mount(referencePanel,{
   change(id,value){if(book?.id===id){book={...book,referenceShelf:value};touchSave()}},
