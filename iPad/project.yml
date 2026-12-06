@@ -7,8 +7,8 @@ settings:
   base:
     TARGETED_DEVICE_FAMILY: "2"
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.9.3"
-    CURRENT_PROJECT_VERSION: 18
+    MARKETING_VERSION: "1.9.4"
+    CURRENT_PROJECT_VERSION: 19
 targets:
   Gridnote:
     type: application
@@ -27,6 +27,16 @@ targets:
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
         SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+  GridnotePDFTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [PDFTests]
+    dependencies:
+      - target: Gridnote
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.gridnote.notebook.ipad.pdftests
+        GENERATE_INFOPLIST_FILE: YES
   GridnoteUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -43,6 +53,6 @@ schemes:
       targets:
         Gridnote: all
     test:
-      targets: [GridnoteUITests]
+      targets: [GridnotePDFTests, GridnoteUITests]
     archive:
       config: Release
