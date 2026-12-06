@@ -474,6 +474,11 @@ import WebKit
     expect(divider.size == wanted && !divider.isHidden, "reopening the saved notebook restores its divider")
     let disk = try store.open(first).notebook
     expect(disk.referenceShelf?.panelWidth == wanted, "the editable notebook stores the divider size on disk")
+    let cold = NotebookWindow(storage:store, preferences:preferences)
+    cold.openFile(first)
+    let restored = visibleViews(ReferenceDivider.self,in:cold.window!.contentView!).first
+    expect(restored?.size == wanted && restored?.frame.width == ReferenceDivider.thickness,
+           "opening a notebook in a fresh Mac window restores its width on the first layout")
     win.orderOut(nil)
   }
   static func main() throws {

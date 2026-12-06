@@ -631,9 +631,6 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     pagesSidebar.resetNotebook()
     referenceDivider.cancelDrag()
     canvas.load(notebook)
-    let referencesOpen=notebook.referenceShelf?.open==true
-    displayReferences(referencesOpen)
-    if referencesOpen {referenceDock.prepare()};referenceDock.sync()
     let title = url.deletingPathExtension().lastPathComponent
     documentName.stringValue = title
     documentName.toolTip = url.path
@@ -649,6 +646,11 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     previewButton.isHidden = false
     exportButton.isHidden = false
     window?.contentView?.layoutSubtreeIfNeeded()
+    // On a cold open the work area gets its initial width in the first layout pass.
+    let referencesOpen = notebook.referenceShelf?.open == true
+    displayReferences(referencesOpen)
+    if referencesOpen { referenceDock.prepare() }
+    referenceDock.sync()
     let origin = CGPoint(
       x: target.x.isFinite ? max(0, target.x) : 0,
       y: target.y.isFinite ? min(paperSize.height * 100_000, max(0, target.y)) : 0)
