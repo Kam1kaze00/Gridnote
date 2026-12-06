@@ -59,6 +59,13 @@ const engines = require("playwright");
     );
     const pixels = () => ref.evaluate((c) => c.toDataURL());
     const original = await pixels();
+    const fit = rb("fit");
+    const fitted = await ref.boundingBox();
+    await rb("plus").click();
+    assert.equal(await fit.textContent(), "125%");
+    await fit.click();
+    assert.equal(await fit.textContent(), "100%");
+    assert.equal(Math.round((await ref.boundingBox()).width), Math.round(fitted.width));
     await rb("clip").click();
     await panel.getByLabel("Keep clipping this photo").check();
     for (const x of [0.1, 0.4]) {
@@ -77,6 +84,46 @@ const engines = require("playwright");
     await rb("up").click();
     assert.equal(await rows.nth(1).textContent(), "Clip 2");
     await rb("turn").click();
+    await p.waitForFunction(() => {
+      const c = document.querySelector(".ref-view canvas");
+      return c.height > c.width;
+    });
+    const rotated = await pixels();
+    await rows.first().click();
+    await p.evaluate(() => {
+      // Exercise the browser clipboard format without touching the runner's system clipboard.
+      let item;
+      Object.defineProperty(navigator, "clipboard", {configurable:true,value:{
+        write: async items => { item = items[0]; await item.getType("image/png"); },
+        read: async () => item ? [item] : []
+      }});
+    });
+    await rows.nth(1).click({button:"right"});
+    await panel.getByRole("menuitem",{name:"Copy"}).click();
+    await p.waitForFunction(() => document.querySelector(".ref-message").textContent === "Copied.");
+    await ref.click({button:"right"});
+    await panel.getByRole("menuitem",{name:"Paste"}).click();
+    await rows.nth(3).waitFor();
+    assert.equal(await rows.nth(3).textContent(),"Pasted photo");
+    const copiedMatches = await ref.evaluate(async (c, expected) => {
+      const img = new Image();
+      img.src = expected;
+      await img.decode();
+      // Wait for the pasted row's full-size preview, then compare decoded pixels.
+      for (let i = 0; i < 100 && (c.width !== img.width || c.height !== img.height); i++)
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      if (c.width !== img.width || c.height !== img.height) return false;
+      const check = document.createElement("canvas");
+      check.width = c.width; check.height = c.height;
+      const ctx = check.getContext("2d");
+      ctx.drawImage(img,0,0);
+      const a = ctx.getImageData(0,0,c.width,c.height).data;
+      const b = c.getContext("2d").getImageData(0,0,c.width,c.height).data;
+      return a.every((v,i) => Math.abs(v-b[i]) <= 2);
+    },rotated);
+    assert(copiedMatches,"Copying an inactive, rotated clip pastes that crop at full resolution");
+    await rb("remove").click();
+    await rows.nth(1).click();
     await rb("insert").click();
     await panel.locator("input[type=file]").setInputFiles([
       {

@@ -365,7 +365,9 @@ import WebKit
     owner.window?.makeFirstResponder(canvas)
   }
   static func referenceChecks(qa: URL, preferences: PenPreferences, image: Data) throws {
-    let c = NoteCanvas(preferences: preferences), dock = ReferenceDock()
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    let c = NoteCanvas(preferences: preferences, clipboard: board), dock = ReferenceDock()
     let window = NSWindow(
       contentRect: CGRect(x: 0, y: 0, width: 285, height: 430), styleMask: [.titled],
       backing: .buffered, defer: false)
@@ -390,6 +392,9 @@ import WebKit
         == "Worksheet"
     }
     expect(loaded, "Mac dock displays a pinned worksheet through its normal bridge")
+    _ = evaluate("document.querySelector('[data-r=plus]').click();document.querySelector('[data-r=fit]').click()")
+    for _ in 0..<50 where c.notebook.referenceShelf?.items.first?.zoom != 100 { pump(0.025) }
+    expect(c.notebook.referenceShelf?.items.first?.zoom == 100,"clicking the reference percentage restores Fit")
     _ = evaluate("document.querySelector('[data-r=turn]').click()")
     for _ in 0..<60 where c.notebook.referenceShelf?.items.first?.turns != 1 { pump(0.03) }
     expect(
@@ -399,17 +404,23 @@ import WebKit
     _ = evaluate("document.querySelector('[data-r=insert]').click()")
     for _ in 0..<70 where c.notebook.objects.isEmpty { pump(0.04) }
     expect(c.notebook.objects.count == 1, "Add to page inserts a separate editable photo on Mac")
+    _ = evaluate("document.querySelector('.ref-view canvas').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}));document.querySelector('[data-r=copy]').click()")
+    for _ in 0..<70 where board.data(forType: .png) == nil { pump(0.04) }
+    let copied = board.data(forType: .png).flatMap { NSBitmapImageRep(data: $0) }
+    let original = NSBitmapImageRep(data:image)
+    expect(copied != nil && copied?.pixelsWide == original?.pixelsHigh && copied?.pixelsHigh == original?.pixelsWide,
+           "Reference context Copy puts the turned image on the Mac pasteboard")
     _ = evaluate("document.querySelector('[data-r=remove]').click()")
     for _ in 0..<50 where c.notebook.referenceShelf?.items.isEmpty != true { pump(0.025) }
     expect(
       c.notebook.referenceShelf?.items.isEmpty == true && c.notebook.objects.count == 1,
       "removing a reference preserves the page copy")
-    let board = NSPasteboard.withUniqueName()
-    defer { board.releaseGlobally() }
+    board.clearContents()
     board.setData(image, forType: .png)
+    _ = evaluate("document.querySelector('.ref-empty').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}));document.querySelector('[data-r=paste]').click()")
+    for _ in 0..<60 where c.notebook.referenceShelf?.items.count != 1 { pump(0.03) }
     expect(
-      dock.pastePhotos(from: board)
-        && c.notebook.referenceShelf?.items.first?.name == "Pasted photo"
+      c.notebook.referenceShelf?.items.first?.name == "Pasted photo"
         && c.notebook.objects.count == 1, "pasting into Reference keeps the image beside the page")
     let f = CGRect(x: 80, y: 85, width: 80, height: 36),
       o = NoteObject(frame: f, content: .image(image)), rotated = o.rotated(to: 90)

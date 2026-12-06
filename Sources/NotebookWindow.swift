@@ -305,7 +305,7 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
   }
 
   func displayReferences(_ open:Bool){
-    let width:CGFloat=open ? min(295,max(210,workArea.bounds.width*0.27)) : 0
+    let width:CGFloat=open ? min(330,max(232,workArea.bounds.width*0.30)) : 0
     guard referenceWidth.constant != width || referenceDock.isHidden == open else{return}
     referenceDock.isHidden = !open;referenceWidth.constant=width;referenceButton?.selected=open
     workArea.layoutSubtreeIfNeeded();if canvas.active{resizeCanvas()}
@@ -542,9 +542,14 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
       guard let self else { return event }
       if event.window === self.window, [.keyDown, .keyUp].contains(event.type),
         self.referenceDock.hasKeyboardFocus(in: self.window) {
-        if event.type == .keyDown, event.keyCode == 9,
-          event.modifierFlags.intersection([.command,.shift,.option,.control]) == .command,
-          self.referenceDock.pastePhotos(from: self.canvas.clipboard) { return nil }
+        if event.type == .keyDown,
+          event.modifierFlags.intersection([.command,.shift,.option,.control]) == .command {
+          switch event.keyCode {
+          case 8: self.referenceDock.copyPhoto(); return nil
+          case 9: self.referenceDock.pastePhoto(); return nil
+          default: break
+          }
+        }
         return event
       }
       return self.canvas.route(event)
@@ -1323,7 +1328,11 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     }
   }
 
-  func windowDidResize(_ notification: Notification) { if palette != nil { updateTools() } }
+  func windowDidResize(_ notification: Notification) {
+    guard palette != nil else { return }
+    if referenceWidth != nil, !referenceDock.isHidden { displayReferences(true) }
+    updateTools()
+  }
   func windowDidResignKey(_ notification: Notification) {
     canvas.resetInputForFocus()
     saveSession()

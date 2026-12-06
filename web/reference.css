@@ -59,7 +59,7 @@
 }
 .ref-view {
   position: relative;
-  max-height: 32vh;
+  max-height: 35vh;
   overflow: auto;
   background: #354045;
   overscroll-behavior: contain;
@@ -91,9 +91,31 @@
 .ref-tools button {
   border-color: #4d6063;
 }
-.ref-tools output {
+.ref-tools [data-r="fit"] {
   margin-left: auto;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  min-width: 48px;
+}
+.ref-context {
+  position: fixed;
+  z-index: 12;
+  min-width: 116px;
+  padding: 4px;
+  border: 1px solid #526663;
+  border-radius: 8px;
+  background: #253036;
+  box-shadow: 0 4px 14px #0006;
+}
+.ref-context button {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+.ref-panel {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .ref-panel [aria-pressed="true"] {
   background: #344d49;

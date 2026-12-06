@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 import WebKit
 
 struct ReferencePhoto: Codable, Equatable {
@@ -235,13 +236,23 @@ final class ReferenceDock: NSView, WKScriptMessageHandler, WKNavigationDelegate 
       importURLs(urls)
       return true
     }
-    guard let data = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff) else {
+    let type = pasteboard.availableType(from: [.png, .tiff])
+      ?? pasteboard.types?.first { UTType($0.rawValue)?.conforms(to: .image) == true }
+    guard let type, let data = pasteboard.data(forType: type) else {
       return false
     }
     do { pin(try PaperRenderer.importImage(data).data, name: "Pasted photo") } catch {
       canvas?.reportError?("Paste reference photo", error)
     }
     return true
+  }
+  func copyPhoto() {
+    execute("await shelf.copy()")
+  }
+  func pastePhoto() {
+    if let canvas, !pastePhotos(from: canvas.clipboard) {
+      execute("shelf.say('Copy a photo first.')")
+    }
   }
   private func importURLs(_ urls: [URL]) {
     var entries: [ReferencePhoto] = []
@@ -320,6 +331,13 @@ final class ReferenceDock: NSView, WKScriptMessageHandler, WKNavigationDelegate 
         visibility?(state.open)
         if !state.open { window?.makeFirstResponder(canvas) }
       }
+    case "copy":
+      guard let png = m["png"] as? String, let data = Data(base64Encoded: png) else { return }
+      canvas.clipboard.clearContents()
+      let copied = canvas.clipboard.setData(data, forType: .png)
+      execute("shelf.say(message)", ["message":copied ? "Copied." : "Could not copy this photo."])
+    case "paste":
+      pastePhoto()
     case "pick":
       let id = owner
       let panel = NSOpenPanel()
