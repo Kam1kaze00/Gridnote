@@ -67,21 +67,30 @@ export async function saveRecord(book, title, previousRevision, repairing = fals
     record.pdfRef = saveAsset(assetKey(book.id, "pdf"), record.sourcePDF);
     delete record.sourcePDF;
   }
-  record.objects = book.objects.map((o) =>
-    kind(o) !== "image"
-      ? o
-      : {
-          ...o,
-          content: {
-            image: {
-              ref: saveAsset(assetKey(book.id, o.id), o.content.image._0),
-            },
-          },
-        },
-  );
-  const files = tx.objectStore("books");
+  record.objects = book.objects.map(o => {
+    if (kind(o) !== "image") return o;
+    const key = assetKey(book.id, o.id), saved = {...o};
+    if (o.originalImage) {
+      saved.originalRef = saveAsset(key, o.originalImage);
+      delete saved.originalImage;
+    }
+    // A recovered revision can still point to the unmodified image.
+    saved.content = {image:{ref:saveAsset(o.originalImage ? key + "/ink" : key, o.content.image._0)}};
+    return saved;
+  });
+  if (book.referenceShelf) {
+    record.referenceShelf = {...book.referenceShelf,items:book.referenceShelf.items.map(photo => {
+      if (!photo.png) return photo;
+      const {png,...rest} = photo;
+      return {...rest,pngRef:saveAsset(assetKey(book.id,"reference/"+photo.id),png)};
+    })};
+  }
+  const files = tx.objectStore("books"), backups = tx.objectStore("recovery");
   const state = tx.objectStore("state");
-  const [prior, last] = await Promise.all([request(files.get(book.id)), request(state.get("last"))]);
+  const backupKeysState = "reference-backup/" + book.id;
+  const [prior,last,oldBackupKeys] = await Promise.all([
+    request(files.get(book.id)),request(state.get("last")),request(state.get(backupKeysState))
+  ]);
   if ((prior?.book?.revision ?? null) !== previousRevision) {
     tx.abort();
     try {
@@ -92,12 +101,21 @@ export async function saveRecord(book, title, previousRevision, repairing = fals
     );
   }
   const saved = { book: record, title, updated: Date.now() };
-  if (repairing || prior) tx.objectStore("recovery").put(repairing ? saved : prior, book.id);
+  const backup = repairing ? saved : prior;
+  if (backup) backups.put(backup, book.id);
+  const referenceKeys = value => (value?.referenceShelf?.items || []).flatMap(photo => photo.pngRef ? [photo.pngRef] : []);
+  const backupKeys = referenceKeys(backup?.book);
+  const keep = new Set([...referenceKeys(record), ...backupKeys]);
+  const retired = (oldBackupKeys || []).filter(key => !keep.has(key));
+  if (backupKeys.length) state.put(backupKeys,backupKeysState);
+  else if (oldBackupKeys) state.delete(backupKeysState);
+  for (const key of retired) tx.objectStore("assets").delete(key);
   files.put(saved, book.id);
   // A late autosave from another window must preserve the last opened notebook.
   if (!prior && !repairing) state.put(book.id, "last");
   if ((!prior && !repairing) || last === book.id) state.put({ id: book.id, title }, "last-title");
   await done;
+  for (const key of retired) known.delete(key);
   for (const key of pending) known.add(key);
   return book.revision;
 }
@@ -117,9 +135,23 @@ async function expand(record) {
       const data = await get("assets", ref);
       if (!data) throw Error("Missing image");
       known.add(ref);
-      return { ...o, content: { image: { _0: data } } };
+      const restored = { ...o, content: { image: { _0: data } } };
+      if (o.originalRef) {
+        restored.originalImage = await get("assets",o.originalRef);
+        if (!restored.originalImage) throw Error("Missing original image");
+        known.add(o.originalRef);delete restored.originalRef;
+      }
+      return restored;
     }),
   );
+  if (book.referenceShelf) {
+    book.referenceShelf = {...book.referenceShelf,items:await Promise.all(book.referenceShelf.items.map(async photo => {
+      if (!photo.pngRef) return photo;
+      const {pngRef,...rest}=photo,png=await get("assets",pngRef);
+      if (!png) throw Error("Missing reference photo");
+      known.add(pngRef);return {...rest,png};
+    }))};
+  }
   return { ...record, book: validate(book) };
 }
 export async function loadRecord(id) {

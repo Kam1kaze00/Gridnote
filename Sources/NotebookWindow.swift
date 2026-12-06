@@ -41,6 +41,9 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
   private let footer = Surface(chromeBackground)
   private let workArea = NSView()
   private let pagesSidebar = PageSidebar()
+  private let referenceDock=ReferenceDock()
+  private var referenceWidth:NSLayoutConstraint!
+  private var referenceButton:ChromeButton!
   private var sidebarWidth: NSLayoutConstraint!
   private var pagesButton: ChromeButton!
   private let emptyArea = Surface(chromeBackground)
@@ -110,6 +113,7 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
   required init?(coder: NSCoder) { nil }
 
   deinit {
+    referenceDock.stop()
     if let monitor { NSEvent.removeMonitor(monitor) }
     NotificationCenter.default.removeObserver(self)
   }
@@ -163,6 +167,13 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     scrollView.documentView = canvas
     add(pagesSidebar, to: workArea)
     add(scrollView, to: workArea)
+    add(referenceDock,to:workArea);referenceDock.canvas=canvas
+    referenceDock.visibility={ [weak self] open in self?.displayReferences(open) }
+    canvas.pinReference={ [weak self] data,name in self?.referenceDock.pin(data,name:name) }
+    canvas.cleanReference={ [weak self] o in self?.referenceDock.clean(o) }
+    referenceDock.isHidden=true
+    referenceWidth=referenceDock.widthAnchor.constraint(equalToConstant:0)
+
     sidebarWidth = pagesSidebar.widthAnchor.constraint(equalToConstant: 0)
     pagesSidebar.isHidden = true
     NSLayoutConstraint.activate([
@@ -170,7 +181,9 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
       pagesSidebar.topAnchor.constraint(equalTo: workArea.topAnchor),
       pagesSidebar.bottomAnchor.constraint(equalTo: workArea.bottomAnchor),
       scrollView.leadingAnchor.constraint(equalTo: pagesSidebar.trailingAnchor),
-      scrollView.trailingAnchor.constraint(equalTo: workArea.trailingAnchor),
+      scrollView.trailingAnchor.constraint(equalTo:referenceDock.leadingAnchor),
+      referenceWidth,referenceDock.trailingAnchor.constraint(equalTo:workArea.trailingAnchor),
+      referenceDock.topAnchor.constraint(equalTo:workArea.topAnchor),referenceDock.bottomAnchor.constraint(equalTo:workArea.bottomAnchor),
       scrollView.topAnchor.constraint(equalTo: workArea.topAnchor),
       scrollView.bottomAnchor.constraint(equalTo: workArea.bottomAnchor),
     ])
@@ -278,7 +291,9 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     settings.toolTip = "Writing device and scroll speed"
     let writing = chromeStack([left, separator(), palette, paletteButton], spacing: 6)
     add(writing, to: toolbar)
-    let right = chromeStack([image, settings], spacing: 5)
+    referenceButton=ChromeButton(symbol:"sidebar.right",target:self,action:#selector(toggleReferences(_:)))
+    referenceButton.toolTip="Reference photos";referenceButton.setAccessibilityLabel("Reference photos")
+    let right = chromeStack([referenceButton, image, settings], spacing: 5)
     add(right, to: toolbar)
     NSLayoutConstraint.activate([
       writing.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor, constant: 13),
@@ -289,6 +304,15 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     ])
   }
 
+  func displayReferences(_ open:Bool){
+    let width:CGFloat=open ? min(295,max(210,workArea.bounds.width*0.27)) : 0
+    guard referenceWidth.constant != width || referenceDock.isHidden == open else{return}
+    referenceDock.isHidden = !open;referenceWidth.constant=width;referenceButton?.selected=open
+    workArea.layoutSubtreeIfNeeded();if canvas.active{resizeCanvas()}
+  }
+  @objc func toggleReferences(_ sender:Any?){
+    canvas.finishText();referenceDock.show(referenceDock.isHidden)
+  }
   @objc func togglePages(_ sender: Any?) {
     let opening = pagesSidebar.isHidden
     let before = currentSpot
@@ -516,6 +540,13 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     ]
     monitor = NSEvent.addLocalMonitorForEvents(matching: types) { [weak self] event in
       guard let self else { return event }
+      if event.window === self.window, [.keyDown, .keyUp].contains(event.type),
+        self.referenceDock.hasKeyboardFocus(in: self.window) {
+        if event.type == .keyDown, event.keyCode == 9,
+          event.modifierFlags.intersection([.command,.shift,.option,.control]) == .command,
+          self.referenceDock.pastePhotos(from: self.canvas.clipboard) { return nil }
+        return event
+      }
       return self.canvas.route(event)
     }
     updateTools()
@@ -564,6 +595,9 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     writingSpot = target.writingSpot.flatMap { $0.isValid ? $0 : nil }
     pagesSidebar.resetNotebook()
     canvas.load(notebook)
+    let referencesOpen=notebook.referenceShelf?.open==true
+    displayReferences(referencesOpen)
+    if referencesOpen {referenceDock.prepare()};referenceDock.sync()
     let title = url.deletingPathExtension().lastPathComponent
     documentName.stringValue = title
     documentName.toolTip = url.path

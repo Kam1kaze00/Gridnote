@@ -932,3 +932,32 @@ header .document svg { display: none; }
   header #preview span, header #export span { display: none; }
   header #preview svg, header #export svg { display: block; width: 18px; height: 18px; margin: auto; }
 }
+#reference-panel{position:absolute;right:0;top:0;bottom:0;width:clamp(215px,27%,310px);border-left:1px solid #465052}
+#stage.with-references #view{right:clamp(215px,27%,310px)}
+#selection-corner,#rotation-handle,#rotation-angle{position:absolute;z-index:2;transform:translate(-50%,-50%);background:#24473f;color:#dcfff3;border:1px solid #91cabb;min-width:28px;min-height:27px;padding:0 4px;touch-action:none}
+#rotation-handle{border-radius:50%;cursor:grab}#rotation-angle{border-radius:4px;pointer-events:none;min-height:auto}
+@media(pointer:coarse){#selection-corner,#rotation-handle{min-width:40px;min-height:40px}}
+@media (max-width:650px) {
+  #reference-panel {
+    display:flex; flex-direction:column; overflow:hidden; width:100%; height:clamp(188px,36%,260px);
+    top:0;bottom:auto;border:0;border-bottom:1px solid #465052;
+  }
+  #reference-panel[hidden] {display:none}
+  #stage.with-references #view {right:0;top:clamp(188px,36%,260px)}
+  #reference-panel>.ref-title {flex:none;padding:0 8px}
+  #reference-panel .ref-body {
+    display:grid;flex:1;min-height:0;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr) auto;column-gap:9px;padding:5px 7px;
+  }
+  #reference-panel .ref-view, #reference-panel .ref-empty {
+    grid-column:1;grid-row:1;min-width:0;min-height:0;max-height:none;align-self:stretch;
+  }
+  #reference-panel .ref-tools {grid-column:1;grid-row:2;gap:2px;flex-wrap:nowrap;margin:3px 0 0}
+  #reference-panel .ref-tools button {padding-inline:3px;min-width:0;flex:1}
+  #reference-panel .ref-tools output {display:none}
+  #reference-panel .ref-details {grid-column:2;grid-row:1 / span 2;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+  #reference-panel .ref-rows {max-height:none;overflow:visible}
+  #reference-panel .ref-links {margin-top:0}
+  #reference-panel .ref-repeat {margin-top:0}
+  #reference-panel .ref-shelf .ref-title strong {flex-basis:100%}
+}

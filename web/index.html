@@ -14,6 +14,7 @@
     <link rel="apple-touch-icon" href="./assets/icon-192.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./reference.css" />
     <link rel="stylesheet" href="./launcher.css" />
   </head>
   <body class="launching">
@@ -42,6 +43,7 @@
         <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/tools.svg#palette"/></svg>
       </button>
       <div class="spacer"></div>
+      <button id="references" aria-label="Reference photos" title="Reference photos" aria-expanded="false"><svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/tools.svg#references"/></svg></button>
       <button id="addimage" aria-label="Import image" title="Import image">
         <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="./assets/tools.svg#photo"/></svg>
       </button>
@@ -72,12 +74,14 @@
       </aside>
       <div id="view">
         <div id="world">
+          <button id="selection-corner" aria-label="Selection actions" hidden>•••</button><button id="rotation-handle" aria-label="Rotate selection" title="Drag to rotate or tap for exact angles" hidden>↻</button><output id="rotation-angle" hidden></output>
           <canvas id="sheet" tabindex="0" aria-label="Notebook paper"></canvas
           ><button id="code-toggle" aria-label="Toggle syntax colors" hidden>
             &lt;/&gt;</button
           ><textarea id="editor" aria-label="Notebook text" hidden></textarea>
         </div>
       </div>
+      <aside id="reference-panel" aria-label="References" tabindex="-1" hidden></aside>
     </main>
     <footer id="bottom" hidden>
       <div id="edit-actions" role="group" aria-label="Text editing" hidden>
@@ -133,6 +137,7 @@
       hidden
     /><input id="imagefile" type="file" accept="image/*" multiple hidden />
     <div id="notice" role="status" hidden></div>
+    <script src="./reference.js"></script>
     <script src="./launcher.js"></script>
     <script src="./solver.js"></script>
     <script type="module" src="./app.mjs"></script>
