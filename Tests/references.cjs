@@ -111,6 +111,16 @@ const engines = require("playwright");
     await p
       .getByRole("button", { name: "Remove paper background", exact: true })
       .click();
+    await p.click("#saved");
+    await p.waitForFunction(async () => {
+      const { lastNotebookInfo, loadRecord } = await import("./store.mjs");
+      const record = await loadRecord((await lastNotebookInfo()).id);
+      return record.book.objects.some(
+        (o) => o.originalImage && o.content.image?._0 !== o.originalImage,
+      );
+    });
+    await p.reload();
+    await p.click("#continue");
     await corner.click();
     await p
       .getByRole("button", { name: "Restore paper background", exact: true })

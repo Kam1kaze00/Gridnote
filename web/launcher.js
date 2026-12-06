@@ -22,7 +22,7 @@
       const control = find(action);
       // Act on the completed touch. WebKit can discard its later synthetic click
       // while a WKWebView is becoming active. Keep click for keyboard, mouse and VoiceOver.
-      let start;
+      let start, lastTouch = -Infinity;
       control.addEventListener("touchstart", event => {
         const finger = event.touches[0];
         start = event.touches.length === 1 ? [finger.clientX, finger.clientY] : null;
@@ -31,13 +31,17 @@
       control.addEventListener("touchend", event => {
         const finger = event.changedTouches[0], origin = start;
         start = null;
-        if (!origin || event.touches.length || !event.cancelable || !finger ||
-            Math.hypot(finger.clientX - origin[0], finger.clientY - origin[1]) > 8 ||
-            !control.contains(document.elementFromPoint(finger.clientX, finger.clientY))) return;
-        event.preventDefault();
+        if (!origin || event.touches.length || !finger ||
+            Math.hypot(finger.clientX - origin[0], finger.clientY - origin[1]) > 8) return;
+        // Touchend stays targeted at the control where the finger started, even during activation.
+        if (event.cancelable) event.preventDefault();
+        lastTouch = performance.now();
         options.start(action);
       }, { passive: false });
-      control.onclick = () => options.start(action);
+      control.onclick = event => {
+        if (event.detail && performance.now() - lastTouch < 750) return;
+        options.start(action);
+      };
     }
     const update = find("launcher-update");
     update.onclick = () => options.start("update");

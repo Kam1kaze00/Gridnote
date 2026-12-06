@@ -86,12 +86,22 @@ final class NotebookUITests: XCTestCase {
         let save = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Save to Files")).firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 25), app.debugDescription)
         app.terminate()
+        XCUIDevice.shared.orientation = .portrait
         app.launch()
         let resume = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Continue notebook")).firstMatch
         XCTAssertTrue(resume.waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(resume.label.contains("Series circuit"), resume.label)
+        XCTAssertTrue(app.staticTexts["Ready offline"].firstMatch.waitForExistence(timeout: 30))
+        let readyToResume = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            app.state == .runningForeground && app.frame.height > app.frame.width && resume.isHittable
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for:[readyToResume],timeout:30), .completed)
         resume.tap()
-        XCTAssertTrue(preview.waitForExistence(timeout: 15))
+        XCTAssertTrue(preview.waitForExistence(timeout: 45),app.debugDescription)
+        refButton.tap()
+        XCTAssertTrue(control("Clip 1").waitForExistence(timeout: 10),app.debugDescription)
+        XCTAssertTrue(control("Clip 2").exists)
+        app.buttons["Hide references"].firstMatch.tap()
         let page = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         page.name = "Gridnote-iPad-Circuit"
         page.lifetime = .keepAlways
