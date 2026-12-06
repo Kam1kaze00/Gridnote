@@ -30,13 +30,86 @@ function unicodeMap(entries) {
 function inside(x, y, [[left, top], [width, height]]) {
   return x >= left && x < left + width && y >= top && y < top + height;
 }
-export function pdfTextLayer(lib, doc) {
+const rtlScript = /[\p{Script=Hebrew}\p{Script=Arabic}]/u;
+export function mixedDirectionText(text) {
+  return rtlScript.test(text) && /[\p{Script=Latin}\p{Number}]/u.test(text);
+}
+
+// Each run has one reading direction and occupies adjacent positions on the
+// paper. A space belongs to its preceding run so copying needs no inferred
+// separators or invisible direction-control characters.
+function readingRuns(visible) {
+  const runs = [];
+  let run;
+  for (const glyph of visible.slice().sort((l, r) => l.index - r.index)) {
+    if (/^\s+$/u.test(glyph.text)) {
+      if (run && run.text.length + glyph.text.length <= 120) {
+        run.text += glyph.text;
+        run.spaceWidth += glyph.width;
+      }
+      continue;
+    }
+    const rtl = rtlScript.test(glyph.text);
+    const right = glyph.left + glyph.width;
+    const adjacent = run && run.lastIndex + 1 === glyph.index && Math.abs(rtl ? right - run.left : glyph.left - run.right) < 0.1;
+    // A ToUnicode destination must fit a PDF string in the CMap.
+    if (!adjacent || run.spaceWidth || rtl !== run.rtl || run.text.length + glyph.text.length > 120) {
+      run = {text:"", left:glyph.left, right, rtl, spaceWidth:0};
+      runs.push(run);
+    }
+    run.text += glyph.text;
+    run.lastIndex = glyph.index;
+    run.left = Math.min(run.left, glyph.left);
+    run.right = Math.max(run.right, right);
+  }
+  return runs;
+}
+export function pdfTextLayer(lib, doc, firefoxOrder = false) {
   const {context} = doc, fonts = [];
-  let metricsSpan;
-  function newFont() {
-    const entry = {ref:context.nextRef(), widths:new Map(), entries:[]};
+  let metricsSpan, horizontalFont, readingFont;
+  function newFont(vertical = false) {
+    const entry = {ref:context.nextRef(), widths:new Map(), entries:[], vertical};
     fonts.push(entry);
     return entry;
+  }
+  function glyphCode(text, width, vertical = false) {
+    let font = vertical ? readingFont : horizontalFont;
+    const key = width + ":" + text;
+    let id = font?.widths.get(key);
+    if (id === undefined) {
+      if (!font || font.entries.length === 65535) {
+        font = newFont(vertical);
+        if (vertical) readingFont = font;
+        else horizontalFont = font;
+      }
+      id = font.entries.push({text, width});
+      font.widths.set(key, id);
+    }
+    return {font, id};
+  }
+  function writeReadingRuns(page, visible, left, baseline, size, matrix) {
+    const {a, b, c, d, tx, ty, pageTop} = matrix;
+    const name = lib.PDFName.of("Text");
+    for (const run of readingRuns(visible)) {
+      const x = left + run.left;
+      const width = Math.round(1000 * (run.right - run.left + run.spaceWidth) / size);
+      const {font, id} = glyphCode(run.text, width, true);
+      // Identity-V carries a logical Unicode sequence. Turning its advance
+      // onto the baseline preserves horizontal selection even on rotated text.
+      const ops = [
+        lib.beginText(), lib.setFontAndSize(name, size),
+        lib.setTextRenderingMode(lib.TextRenderingMode.Invisible),
+        lib.setTextMatrix(-c, d, -a, b, a*x+c*baseline+tx, pageTop+H-(b*x+d*baseline+ty)),
+        lib.showText(lib.PDFHexString.of(hex(id))), lib.endText(),
+      ];
+      // A form isolates independent positions. A jump from one run to another
+      // must not create a line break or an extra space in the reader.
+      const form = context.formXObject(ops, {
+        Resources:{Font:{Text:font.ref}}, BBox:[0, 0, W, H],
+      });
+      const key = page.node.newXObject("TextRun", context.register(form));
+      page.pushOperators(lib.drawObject(key));
+    }
   }
   // Browser ranges provide shaped glyph positions, including kerning, ligatures,
   // emoji clusters and mixed-direction runs. Only PDF export measures this DOM.
@@ -44,10 +117,10 @@ export function pdfTextLayer(lib, doc) {
     const chars = segmenter ? Array.from(segmenter.segment(line), s => s.segment) : Array.from(line);
     if (cellWidth) {
       let x = 0;
-      return chars.map(text => {
+      return chars.map((text, index) => {
         const width = Array.from(text).length * cellWidth, left = x;
         x += width;
-        return {text, left, width};
+        return {text, index, left, width};
       });
     }
     if (!metricsSpan) {
@@ -101,8 +174,18 @@ export function pdfTextLayer(lib, doc) {
       const m = ctx.measureText("Mg"), baseline = top - (m.alphabeticBaseline ?? -0.82 * size);
       let font, codes = "", start = 0;
       const visible = [];
+      const logicalRuns = firefoxOrder && mixedDirectionText(line);
       function flush() {
-        if (!codes) return;
+        if (!visible.length) return;
+        if (logicalRuns) {
+          const logical = visible.slice().sort((l, r) => l.index - r.index).map(g => g.text).join("");
+          page.pushOperators(lib.PDFOperator.of("BDC", [lib.PDFName.of("Span"),
+            context.obj({ActualText:lib.PDFHexString.fromText(logical)})]));
+          writeReadingRuns(page, visible, left, baseline, size, {a,b,c,d,tx,ty,pageTop});
+          page.pushOperators(lib.endMarkedContent());
+          visible.length = 0;
+          return;
+        }
         const name = lib.PDFName.of("GridnoteText" + fonts.indexOf(font));
         page.node.setFontDictionary(name, font.ref);
         // Readers that honor ActualText can copy mixed-direction phrases in
@@ -126,19 +209,15 @@ export function pdfTextLayer(lib, doc) {
         const px=a*gx+c*gy+tx, py=b*gx+d*gy+ty;
         if (!inside(gx, gy, clip) || !inside(px, py, object.frame) || px < 0 || px >= W ||
           py < pageTop || py >= pageTop+H || (mask && !maskContains(mask, px, py))) {
-          flush();
+          if (!logicalRuns) flush();
           continue;
         }
-        const width = Math.round(1000*glyph.width/size), key = width + ":" + glyph.text;
-        let current = fonts.at(-1) || newFont(), id = current.widths.get(key);
-        if (id == null) {
-          if (current.entries.length === 65535) current = newFont();
-          id = current.entries.push({text:glyph.text, width});
-          current.widths.set(key,id);
+        if (!logicalRuns) {
+          const {font: current, id} = glyphCode(glyph.text, Math.round(1000 * glyph.width / size));
+          if (current !== font) { flush(); font = current; }
+          if (!codes) start = left + glyph.left;
+          codes += hex(id);
         }
-        if (current !== font) { flush(); font=current; }
-        if (!codes) start=left+glyph.left;
-        codes+=hex(id);
         visible.push(glyph);
       }
       flush();
@@ -157,14 +236,15 @@ export function pdfTextLayer(lib, doc) {
       Flags:4, FontBBox:[0,-200,1000,800], ItalicAngle:0, Ascent:800, Descent:-200, CapHeight:700,
       StemV:80, FontFile2:stream(bytes,{Length1:bytes.length})}));
     const cidInfo = {Registry:lib.PDFString.of("Adobe"), Ordering:lib.PDFString.of("Identity"), Supplement:0};
-    for (const {ref,entries} of fonts) {
+    for (const {ref,entries,vertical} of fonts) {
       const gids = new Uint8Array(2*(entries.length+1));
       entries.forEach((_, i) => { gids[2*i+3] = 1; });
       const descendant = context.register(context.obj({Type:"Font", Subtype:"CIDFontType2",
         BaseFont:"GlyphLessFont", CIDSystemInfo:cidInfo, CIDToGIDMap:stream(gids),
-        FontDescriptor:descriptor, W:[1,entries.map(e => e.width)]}));
+        FontDescriptor:descriptor, W:[1,entries.map(e => e.width)],
+        ...(vertical ? {W2:[1,entries.flatMap(e => [-e.width, 0, 0])]} : {})}));
       context.assign(ref,context.obj({Type:"Font",Subtype:"Type0",BaseFont:"GlyphLessFont",
-        Encoding:"Identity-H",DescendantFonts:[descendant],ToUnicode:stream(unicodeMap(entries))}));
+        Encoding:vertical ? "Identity-V" : "Identity-H",DescendantFonts:[descendant],ToUnicode:stream(unicodeMap(entries))}));
     }
   }
   return {recorder, embed, dispose:() => metricsSpan?.remove()};
