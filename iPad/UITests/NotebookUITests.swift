@@ -37,7 +37,7 @@ final class NotebookUITests: XCTestCase {
         app.buttons["Selector"].firstMatch.tap()
         let paper = app.descendants(matching: .any).matching(NSPredicate(format:"label == %@", "Notebook paper")).firstMatch
         XCTAssertTrue(paper.waitForExistence(timeout: 12))
-        let p = paper.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx:paper.frame.width*0.28,dy:paper.frame.width*0.17))
+        let p = paper.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx:paper.frame.width*0.74,dy:paper.frame.width*0.17))
         p.tap()
         let corner = app.buttons["Selection actions"].firstMatch
         if !corner.waitForExistence(timeout: 2) { p.tap() }
