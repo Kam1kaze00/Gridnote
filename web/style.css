@@ -952,7 +952,6 @@ header .document svg { display: none; }
   #reference-panel .ref-view, #reference-panel .ref-empty {
     grid-column:1;grid-row:1;min-width:0;min-height:0;max-height:none;align-self:stretch;
   }
-  #reference-panel .ref-clipping canvas {max-height:100%}
   #reference-panel .ref-tools {grid-column:1;grid-row:2;gap:2px;flex-wrap:nowrap;margin:3px 0 0}
   #reference-panel .ref-tools button {padding-inline:3px;min-width:0;flex:1}
   #reference-panel .ref-tools output {display:none}

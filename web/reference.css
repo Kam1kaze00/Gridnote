@@ -68,6 +68,7 @@
   display: block;
   background: #faf8ed;
   max-width: none;
+  margin-inline: auto;
 }
 .ref-view i {
   position: absolute;
@@ -159,12 +160,4 @@
   .ref-tools button {
     min-width: 40px;
   }
-}
-
-.ref-view.ref-clipping canvas {
-  width: auto !important;
-  height: auto;
-  max-width: 100%;
-  max-height: 32vh;
-  margin: 0 auto;
 }

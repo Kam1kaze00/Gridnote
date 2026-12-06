@@ -196,6 +196,17 @@
         }),
       { root: rows },
     );
+    // Treat 100% as fit-to-view, including tall scans and narrow vertical clips.
+    function fitPhoto() {
+      if (!selected || frame.hidden || !frame.clientWidth || !photo.height) return;
+      const max = parseFloat(getComputedStyle(frame).maxHeight);
+      const height = Number.isFinite(max) ? max : frame.clientHeight;
+      if (!height) return;
+      const fit = Math.min(frame.clientWidth / photo.width, height / photo.height);
+      const zoom = clipping ? 1 : (selected.zoom || 100) / 100;
+      photo.style.width = Math.max(1, Math.floor(photo.width * fit * zoom)) + "px";
+    }
+    new ResizeObserver(fitPhoto).observe(frame);
     function render() {
       selected = current(state.active) || state.items[0];
       const ready = !!selected,
@@ -212,7 +223,7 @@
       button("clip").setAttribute("aria-pressed", String(clipping));
       photo.style.touchAction = clipping ? "none" : "auto";
       const zoom = selected?.zoom || 100;
-      photo.style.width = (clipping ? 100 : zoom) + "%";
+      fitPhoto();
       q("output").textContent = clipping ? "Fit" : zoom + "%";
       button("minus").disabled = clipping || zoom <= 50;
       button("plus").disabled = clipping || zoom >= 250;
@@ -265,6 +276,7 @@
           if (token !== renderID) return;
           const g = geometry(entry, img);
           drawImage(photo, entry, img, g.width, g.height);
+          fitPhoto();
           frame.scrollTo(0, 0);
           loaded = key;
         })
