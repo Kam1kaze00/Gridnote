@@ -462,6 +462,16 @@ async function imagesWhileSwitching(page) {
 async function backupRecovery(page) {
   await page.click("#new");
   await waitForStoredValue(page, async () => !!await (await import("./store.mjs")).lastNotebookInfo());
+  const formula = "E = ½mv²";
+  await page.keyboard.press("r");
+  const sheet = await page.locator("#sheet").boundingBox();
+  await page.mouse.click(sheet.x + 90, sheet.y + 95);
+  await page.locator("#editor").fill(formula);
+  await page.locator("#editor").press("Control+Enter");
+  await waitForStoredValue(page, async text => {
+    const s = await import("./store.mjs");
+    return (await s.loadRecord(await s.loadState("last")))?.book.objects[0]?.content.text._0 === text;
+  }, formula);
   const id = await page.evaluate(async () => {
     const s = await import("./store.mjs");
     const id = await s.loadState("last");
@@ -514,6 +524,30 @@ async function backupRecovery(page) {
   assert.equal(await page.locator("#name").textContent(), "Lab notes");
   assert.equal(await page.evaluate(async id => (await (await import("./store.mjs")).loadRecord(id)).book.revision, id), 11);
 
+  // From a different notebook, the recovery copy must still be reachable through Recent.
+  await page.click("#files");
+  const menu = page.locator("#popover");
+  await menu.getByRole("button", {name:"New notebook", exact:true}).click();
+  const other = await waitForStoredValue(page, async original => {
+    const s = await import("./store.mjs");
+    const last = await s.loadState("last");
+    return last !== original && last;
+  }, id);
+  await damage(true);
+  await page.click("#files");
+  const recent = menu.getByRole("button", {name:"Lab notes", exact:true});
+  await menu.getByRole("button", {name:"New notebook", exact:true}).waitFor();
+  assert.equal(await recent.count(), 1, "Recent must include a notebook with only its recovery copy");
+  await recent.click();
+  await waitForStoredValue(page, async ({id, other, formula}) => {
+    const s = await import("./store.mjs");
+    const recovered = await s.loadRecord(id);
+    return (await s.loadState("last")) === id && !recovered?.recovered &&
+      recovered?.book.objects[0]?.content.text._0 === formula &&
+      (await s.loadRecord(other))?.title === "Untitled Notebook";
+  }, {id, other, formula});
+  const titles = await page.evaluate(async () => (await (await import("./store.mjs")).library()).map(n => n.title));
+  assert.deepEqual(titles, ["Lab notes", "Untitled Notebook"], "the repaired entry is listed once, most recent first");
 }
 
 (async () => {

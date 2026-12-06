@@ -143,10 +143,21 @@ export async function loadRecord(id) {
   return { ...backup, book: { ...backup.book, revision }, storedRevision, recovered: true };
 }
 export async function library() {
-  const db = await database,
-    dbtx = db.transaction("books");
-  const list = await request(dbtx.objectStore("books").getAll());
-  return list
-    .map((x) => ({ title: x.title, id: x.book.id, updated: x.updated }))
+  const db = await database;
+  const tx = db.transaction(["books", "recovery"]);
+  const recovery = tx.objectStore("recovery");
+  const [primary, backupIds] = await Promise.all([
+    request(tx.objectStore("books").getAll()),
+    request(recovery.getAllKeys()),
+  ]);
+  const usable = primary.filter(record => typeof record?.book?.id === "string");
+  const ids = new Set(usable.map(record => record.book.id));
+  // Read a full backup only if its notebook cannot be listed from the primary store.
+  const backups = await Promise.all(backupIds.filter(id => !ids.has(id)).map(async id => {
+    const record = await request(recovery.get(id));
+    return record?.book?.id === id ? record : null;
+  }));
+  return usable.concat(backups.filter(Boolean))
+    .map(({ title, book, updated }) => ({ title, id: book.id, updated }))
     .sort((a, b) => b.updated - a.updated);
 }
