@@ -66,11 +66,11 @@
       <div class="ref-empty">Drop or paste a photo here</div>
       <div class="ref-tools"><button data-r="clip">Clip</button><button data-r="turn" aria-label="Turn reference 90 degrees clockwise">↻</button>
       <button data-r="minus" aria-label="Zoom reference out">−</button><button data-r="plus" aria-label="Zoom reference in">+</button><output></output></div>
-      <label class="ref-repeat" hidden><input type="checkbox"> Keep clipping this photo</label>
+      <div class="ref-details"><label class="ref-repeat" hidden><input type="checkbox"> Keep clipping this photo</label>
       <div class="ref-links"><button data-r="add">Add photos…</button><button data-r="insert">Add to page</button></div>
       <div class="ref-shelf"><div class="ref-title"><strong>Saved references</strong><button data-r="up" aria-label="Move reference up">↑</button><button data-r="down" aria-label="Move reference down">↓</button><button data-r="remove" aria-label="Remove selected reference">×</button></div>
       <div class="ref-confirm" hidden><span></span><button data-r="cancel">Cancel</button><button data-r="confirm">Delete</button></div><div class="ref-rows" role="group" aria-label="Saved references"></div></div>
-      <small class="ref-message" role="status"></small><input class="ref-file" type="file" accept="image/*" multiple hidden></div>`;
+      <small class="ref-message" role="status"></small></div><input class="ref-file" type="file" accept="image/*" multiple hidden></div>`;
     const q = (s) => host.querySelector(s),
       button = (k) => q('[data-r="' + k + '"]'),
       frame = q(".ref-view"),
