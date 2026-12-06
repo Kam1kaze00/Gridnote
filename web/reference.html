@@ -43,6 +43,8 @@
           known = new Set(s.items.map((o) => o.id));
         },
         visibility() {},
+        copy(png) { send("copy", { png }); },
+        paste() { send("paste"); },
         insert(png) {
           send("insert", { png });
         },

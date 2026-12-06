@@ -65,18 +65,20 @@
       <div class="ref-body"><div class="ref-view"><canvas role="img" aria-label="Current reference photo"></canvas><i hidden></i></div>
       <div class="ref-empty">Drop or paste a photo here</div>
       <div class="ref-tools"><button data-r="clip">Clip</button><button data-r="turn" aria-label="Turn reference 90 degrees clockwise">↻</button>
-      <button data-r="minus" aria-label="Zoom reference out">−</button><button data-r="plus" aria-label="Zoom reference in">+</button><output></output></div>
+      <button data-r="minus" aria-label="Zoom reference out">−</button><button data-r="plus" aria-label="Zoom reference in">+</button><button data-r="fit" title="Fit reference to view" aria-label="Fit reference to view">100%</button></div>
       <div class="ref-details"><label class="ref-repeat" hidden><input type="checkbox"> Keep clipping this photo</label>
       <div class="ref-links"><button data-r="add">Add photos…</button><button data-r="insert">Add to page</button></div>
       <div class="ref-shelf"><div class="ref-title"><strong>Saved references</strong><button data-r="up" aria-label="Move reference up">↑</button><button data-r="down" aria-label="Move reference down">↓</button><button data-r="remove" aria-label="Remove selected reference">×</button></div>
       <div class="ref-confirm" hidden><span></span><button data-r="cancel">Cancel</button><button data-r="confirm">Delete</button></div><div class="ref-rows" role="group" aria-label="Saved references"></div></div>
-      <small class="ref-message" role="status"></small></div><input class="ref-file" type="file" accept="image/*" multiple hidden></div>`;
+      <small class="ref-message" role="status"></small></div><input class="ref-file" type="file" accept="image/*" multiple hidden></div>
+      <div class="ref-context" role="menu" aria-label="Reference photo actions" hidden><button role="menuitem" data-r="copy">Copy</button><button role="menuitem" data-r="paste">Paste</button></div>`;
     const q = (s) => host.querySelector(s),
       button = (k) => q('[data-r="' + k + '"]'),
       frame = q(".ref-view"),
       photo = q("canvas"),
       box = q(".ref-view i"),
       rows = q(".ref-rows"),
+      menu = q(".ref-context"),
       check = q(".ref-repeat input");
     let state,
       owner,
@@ -88,6 +90,7 @@
       renderID = 0,
       queue = Promise.resolve(),
       loaded = null;
+    let menuEntry = null, returnFocus = null, hold = null, heldClick = false;
     const rowMap = new Map(),
       thumbs = new Map(),
       images = new Map();
@@ -101,6 +104,7 @@
       box.hidden = true;
     }
     function set(ownerID, value) {
+      dismissMenu();
       for (const row of rowMap.values()) observer.unobserve(row);
       owner = ownerID;
       state = value || { items: [], open: false };
@@ -120,6 +124,7 @@
       render();
     }
     function open(value) {
+      dismissMenu();
       resetClip();
       pending = null;
       commit(state.items, state.active, { open: value });
@@ -224,7 +229,8 @@
       photo.style.touchAction = clipping ? "none" : "auto";
       const zoom = selected?.zoom || 100;
       fitPhoto();
-      q("output").textContent = clipping ? "Fit" : zoom + "%";
+      button("fit").textContent = clipping ? "Fit" : zoom + "%";
+      button("fit").disabled = clipping;
       button("minus").disabled = clipping || zoom <= 50;
       button("plus").disabled = clipping || zoom >= 250;
       const siblings = state.items.filter(
@@ -461,10 +467,119 @@
         selected.id,
       );
     }
+    async function imageCanvas(entry) {
+      const img = await sourceFor(entry), g = geometry(entry, img);
+      const c = canvas(g.width, g.height);
+      drawImage(c, entry, img, g.width, g.height);
+      return c;
+    }
+    async function copyPhoto(entry) {
+      if (!entry) return;
+      const doc = owner;
+      try {
+        if (actions.copy) {
+          const c = await imageCanvas(entry);
+          if (owner === doc) actions.copy(png(c));
+        } else {
+          if (!navigator.clipboard?.write || !window.ClipboardItem)
+            throw Error("This browser cannot copy images. Use Add to page to place this reference.");
+          // Safari requires the write itself to start during the menu click.
+          const blob = imageCanvas(entry).then(c => new Promise((resolve, reject) =>
+            c.toBlob(b => b ? resolve(b) : reject(Error("Could not copy this photo.")), "image/png")));
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+          if (owner === doc) say("Copied.");
+        }
+      } catch (e) { if (owner === doc) report(e); }
+    }
+    async function pastePhotos() {
+      if (actions.paste) { actions.paste(); return; }
+      const doc = owner;
+      try {
+        if (!navigator.clipboard?.read) throw Error("Use your device’s Paste command or Add photos…");
+        const items = await navigator.clipboard.read();
+        const images = [];
+        for (const item of items) {
+          const type = item.types.find(type => type.startsWith("image/"));
+          if (type) images.push(await item.getType(type));
+        }
+        if (owner !== doc) return;
+        if (images.length) await files(images);
+        else say("Copy a photo first.");
+      } catch (e) {
+        if (owner === doc) report(e.name === "NotAllowedError" ? "Paste was blocked. Use your device’s Paste command or Add photos…" : e);
+      }
+    }
+    function cancelHold() {
+      if (hold) clearTimeout(hold.timer);
+      hold = null;
+    }
+    function dismissMenu(restore = false) {
+      cancelHold();
+      menu.hidden = true;
+      if (restore && returnFocus?.isConnected) returnFocus.focus({preventScroll:true});
+      menuEntry = returnFocus = null;
+    }
+    function showMenu(target, x, y) {
+      dismissMenu();
+      const row = target.closest(".ref-rows button");
+      menuEntry = row ? current(row.dataset.id) : selected;
+      returnFocus = row || host;
+      button("copy").disabled = !menuEntry;
+      menu.hidden = false;
+      const bounds = host.getBoundingClientRect();
+      menu.style.left = Math.max(bounds.left, Math.min(x, bounds.right - menu.offsetWidth)) + "px";
+      menu.style.top = Math.max(bounds.top, Math.min(y, bounds.bottom - menu.offsetHeight)) + "px";
+      menu.querySelector("button:enabled").focus({preventScroll:true});
+    }
+    host.addEventListener("contextmenu", e => {
+      e.preventDefault();
+      if (!menu.contains(e.target)) showMenu(e.target, e.clientX, e.clientY);
+    });
+    host.addEventListener("pointerdown", e => {
+      heldClick = false;
+      cancelHold();
+      if (e.pointerType !== "touch" || !e.isPrimary || menu.contains(e.target) ||
+          (clipping && frame.contains(e.target)) || e.target.closest("button:not([data-id]), input, label")) return;
+      const {target, clientX:x, clientY:y, pointerId:id} = e;
+      hold = {id, x, y, timer:setTimeout(() => {
+        showMenu(target, x, y);
+        heldClick = true;
+      }, 550)};
+    });
+    host.addEventListener("pointermove", e => {
+      if (hold?.id === e.pointerId && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 8) cancelHold();
+    });
+    for (const name of ["pointerup","pointercancel","pointerleave"]) host.addEventListener(name, cancelHold);
+    host.addEventListener("click", e => {
+      if (heldClick) { e.preventDefault(); e.stopImmediatePropagation(); heldClick = false; }
+    }, true);
+    document.addEventListener("pointerdown", e => {
+      if (!menu.hidden && !menu.contains(e.target)) dismissMenu();
+    }, true);
+    document.addEventListener("focusin", e => {
+      // WebKit may focus the surrounding shelf when a menu button is pressed.
+      if (!menu.hidden && !host.contains(e.target)) dismissMenu();
+    });
+    host.addEventListener("scroll", () => { if (!menu.hidden) dismissMenu(); }, true);
+    window.addEventListener("blur", () => dismissMenu());
     host.onclick = (e) => {
       const key = e.target.closest("[data-r]")?.dataset.r;
       if (!key) return;
       switch (key) {
+        case "copy": {
+          const entry = menuEntry;
+          dismissMenu(true);
+          copyPhoto(entry);
+          break;
+        }
+        case "paste":
+          dismissMenu(true);
+          pastePhotos();
+          break;
+        case "fit":
+          frame.scrollTo(0, 0);
+          if (selected && (selected.zoom || 100) !== 100) updateEntry({zoom:100});
+          break;
         case "add":
           if (actions.pick) actions.pick();
           else q(".ref-file").click();
@@ -503,12 +618,9 @@
         case "insert": {
           const entry = selected,
             doc = owner;
-          sourceFor(entry)
-            .then((img) => {
+          imageCanvas(entry)
+            .then((c) => {
               if (owner !== doc) return;
-              const g = geometry(entry, img),
-                c = canvas(g.width, g.height);
-              drawImage(c, entry, img, c.width, c.height);
               actions.insert(png(c), c.width, c.height);
             })
             .catch(report);
@@ -563,6 +675,8 @@
       }
     });
     host.addEventListener("paste", (e) => {
+      e.stopPropagation();
+      e.preventDefault();
       const d = e.clipboardData;
       const items = [...d.files].filter((f) => f.type.startsWith("image/"));
       if (!items.length)
@@ -570,25 +684,48 @@
           if (i.type.startsWith("image/")) items.push(i.getAsFile());
         }
       if (items.length) {
-        e.preventDefault();
-        e.stopPropagation();
         files(items.filter(Boolean));
-      }
+      } else say("Copy a photo first.");
     });
+    host.addEventListener("copy", e => { e.stopPropagation(); e.preventDefault(); copyPhoto(selected); });
+    host.addEventListener("cut", e => e.stopPropagation());
     host.onkeydown = (e) => {
+      e.stopPropagation();
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c" && !e.altKey && !e.shiftKey) {
+        e.preventDefault(); copyPhoto(menuEntry || selected); return;
+      }
+      if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+        e.preventDefault();
+        const r = e.target.getBoundingClientRect();
+        showMenu(e.target, r.left + 8, r.top + 8);
+        return;
+      }
+      if (!menu.hidden) {
+        if (e.key === "Escape") { e.preventDefault(); dismissMenu(true); }
+        if (e.key === "Tab") dismissMenu(true);
+        if (["ArrowUp","ArrowDown","Home","End"].includes(e.key)) {
+          e.preventDefault();
+          const choices = [...menu.querySelectorAll("button:enabled")];
+          const next = e.key === "Home" ? 0 : e.key === "End" ? choices.length - 1 :
+            (choices.indexOf(document.activeElement) + (e.key === "ArrowUp" ? -1 : 1) + choices.length) % choices.length;
+          choices[next].focus({preventScroll:true});
+        }
+        return;
+      }
       if (e.key === "Escape") {
         resetClip();
         pending = null;
         render();
         actions.focus?.();
       }
-      e.stopPropagation();
     };
     return {
       set,
       open,
       addPNG,
       files,
+      copy: () => copyPhoto(selected),
+      say,
       clearPaper,
       settled: () => queue,
       get state() {

@@ -67,6 +67,14 @@ final class NotebookUITests: XCTestCase {
             XCTAssertTrue(control(name).waitForExistence(timeout: 8),app.debugDescription)
         }
         control("Done").tap()
+        control("Zoom reference in").tap()
+        control("Fit reference to view").tap()
+        let secondClip = control("Clip 2")
+        secondClip.press(forDuration: 0.8)
+        let copyImage = control("Copy")
+        XCTAssertTrue(copyImage.waitForExistence(timeout: 8),app.debugDescription)
+        copyImage.tap()
+        XCTAssertTrue(app.staticTexts["Copied."].firstMatch.waitForExistence(timeout: 12),app.debugDescription)
         let referenceShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         referenceShot.name = "Gridnote-iPad-Reference"
         referenceShot.lifetime = .keepAlways
