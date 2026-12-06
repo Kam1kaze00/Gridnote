@@ -53,6 +53,13 @@ final class NotebookUITests: XCTestCase {
         corner.tap()
         app.buttons["Keep as reference"].firstMatch.tap()
         XCTAssertTrue(control("Page selection").waitForExistence(timeout: 10))
+        let divider = control("Resize Reference photos")
+        XCTAssertTrue(divider.waitForExistence(timeout: 10))
+        let start = divider.coordinate(withNormalizedOffset: CGVector(dx:0.5,dy:0.5))
+        let edgeBefore = divider.frame.midX
+        start.press(forDuration:0.12, thenDragTo:start.withOffset(CGVector(dx:-90,dy:0)))
+        XCTAssertLessThan(divider.frame.midX,edgeBefore-40)
+        let referenceWidth = app.frame.maxX - divider.frame.midX
         control("Clip").tap()
         let batch = app.descendants(matching:.any).matching(NSPredicate(format:"label == %@", "Keep clipping this photo")).firstMatch
         XCTAssertTrue(batch.waitForExistence(timeout: 8))
@@ -108,6 +115,7 @@ final class NotebookUITests: XCTestCase {
         XCTAssertTrue(preview.waitForExistence(timeout: 45),app.debugDescription)
         refButton.tap()
         XCTAssertTrue(control("Clip 1").waitForExistence(timeout: 10),app.debugDescription)
+        XCTAssertEqual(app.frame.maxX - divider.frame.midX,referenceWidth,accuracy:3)
         XCTAssertTrue(control("Clip 2").exists)
         app.buttons["Hide references"].firstMatch.tap()
         let page = XCTAttachment(screenshot: XCUIScreen.main.screenshot())

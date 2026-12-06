@@ -42,6 +42,8 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
   private let workArea = NSView()
   private let pagesSidebar = PageSidebar()
   private let referenceDock=ReferenceDock()
+  private let referenceDivider = ReferenceDivider()
+  private var dividerThickness: NSLayoutConstraint!
   private var referenceWidth:NSLayoutConstraint!
   private var referenceButton:ChromeButton!
   private var sidebarWidth: NSLayoutConstraint!
@@ -168,11 +170,22 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     add(pagesSidebar, to: workArea)
     add(scrollView, to: workArea)
     add(referenceDock,to:workArea);referenceDock.canvas=canvas
+    add(referenceDivider, to:workArea)
+    referenceDivider.isHidden = true
+    referenceDivider.resize = { [weak self] requested, save in
+      guard let self, !self.referenceDock.isHidden else { return }
+      self.displayReferences(true, requested: requested)
+      if save, var shelf = self.canvas.notebook.referenceShelf {
+        shelf.panelWidth = self.referenceDivider.size
+        self.canvas.setReferences(shelf)
+      }
+    }
     referenceDock.visibility={ [weak self] open in self?.displayReferences(open) }
     canvas.pinReference={ [weak self] data,name in self?.referenceDock.pin(data,name:name) }
     canvas.cleanReference={ [weak self] o in self?.referenceDock.clean(o) }
     referenceDock.isHidden=true
-    referenceWidth=referenceDock.widthAnchor.constraint(equalToConstant:0)
+    referenceWidth=workArea.trailingAnchor.constraint(equalTo:referenceDivider.leadingAnchor, constant:0)
+    dividerThickness=referenceDivider.widthAnchor.constraint(equalToConstant:0)
 
     sidebarWidth = pagesSidebar.widthAnchor.constraint(equalToConstant: 0)
     pagesSidebar.isHidden = true
@@ -181,7 +194,9 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
       pagesSidebar.topAnchor.constraint(equalTo: workArea.topAnchor),
       pagesSidebar.bottomAnchor.constraint(equalTo: workArea.bottomAnchor),
       scrollView.leadingAnchor.constraint(equalTo: pagesSidebar.trailingAnchor),
-      scrollView.trailingAnchor.constraint(equalTo:referenceDock.leadingAnchor),
+      scrollView.trailingAnchor.constraint(equalTo:referenceDivider.leadingAnchor),
+      referenceDivider.trailingAnchor.constraint(equalTo:referenceDock.leadingAnchor),dividerThickness,
+      referenceDivider.topAnchor.constraint(equalTo:workArea.topAnchor),referenceDivider.bottomAnchor.constraint(equalTo:workArea.bottomAnchor),
       referenceWidth,referenceDock.trailingAnchor.constraint(equalTo:workArea.trailingAnchor),
       referenceDock.topAnchor.constraint(equalTo:workArea.topAnchor),referenceDock.bottomAnchor.constraint(equalTo:workArea.bottomAnchor),
       scrollView.topAnchor.constraint(equalTo: workArea.topAnchor),
@@ -304,9 +319,22 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     ])
   }
 
-  func displayReferences(_ open:Bool){
-    let width:CGFloat=open ? min(330,max(232,workArea.bounds.width*0.30)) : 0
+  func displayReferences(_ open:Bool, requested:CGFloat? = nil){
+    if !open { referenceDivider.cancelDrag() }
+    let available = max(0, workArea.bounds.width - sidebarWidth.constant)
+    let lower = min(200, floor(available / 2))
+    let upper = available - min(320, floor(available / 2))
+    let normal = min(330,max(232,workArea.bounds.width*0.30))
+    let preference = requested ?? (referenceDivider.isDragging ? referenceDivider.size : canvas.notebook.referenceShelf?.panelWidth) ?? normal
+    let width: CGFloat = open ? min(upper,max(lower,preference.rounded())) : 0
+    referenceDivider.limits = lower...upper
+    referenceDivider.size = width
+    referenceDivider.setAccessibilityMinValue(lower)
+    referenceDivider.setAccessibilityMaxValue(upper)
+    referenceDivider.setAccessibilityValue(width)
     guard referenceWidth.constant != width || referenceDock.isHidden == open else{return}
+    referenceDivider.isHidden = !open
+    dividerThickness.constant = open ? ReferenceDivider.thickness : 0
     referenceDock.isHidden = !open;referenceWidth.constant=width;referenceButton?.selected=open
     workArea.layoutSubtreeIfNeeded();if canvas.active{resizeCanvas()}
   }
@@ -319,6 +347,7 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     pagesOpening = nil
     pagesSidebar.isHidden = !opening
     sidebarWidth.constant = opening ? PageSidebar.openWidth : 0
+    if !referenceDock.isHidden { displayReferences(true) }
     pagesButton.selected = opening
     workArea.layoutSubtreeIfNeeded()
     resizeCanvas()
@@ -540,6 +569,7 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     ]
     monitor = NSEvent.addLocalMonitorForEvents(matching: types) { [weak self] event in
       guard let self else { return event }
+      if self.referenceDivider.isDragging && event.window === self.window { return event }
       if event.window === self.window, [.keyDown, .keyUp].contains(event.type),
         self.referenceDock.hasKeyboardFocus(in: self.window) {
         if event.type == .keyDown,
@@ -599,10 +629,8 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     pagesOpening = nil
     writingSpot = target.writingSpot.flatMap { $0.isValid ? $0 : nil }
     pagesSidebar.resetNotebook()
+    referenceDivider.cancelDrag()
     canvas.load(notebook)
-    let referencesOpen=notebook.referenceShelf?.open==true
-    displayReferences(referencesOpen)
-    if referencesOpen {referenceDock.prepare()};referenceDock.sync()
     let title = url.deletingPathExtension().lastPathComponent
     documentName.stringValue = title
     documentName.toolTip = url.path
@@ -618,6 +646,11 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     previewButton.isHidden = false
     exportButton.isHidden = false
     window?.contentView?.layoutSubtreeIfNeeded()
+    // On a cold open the work area gets its initial width in the first layout pass.
+    let referencesOpen = notebook.referenceShelf?.open == true
+    displayReferences(referencesOpen)
+    if referencesOpen { referenceDock.prepare() }
+    referenceDock.sync()
     let origin = CGPoint(
       x: target.x.isFinite ? max(0, target.x) : 0,
       y: target.y.isFinite ? min(paperSize.height * 100_000, max(0, target.y)) : 0)
@@ -1334,6 +1367,7 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     updateTools()
   }
   func windowDidResignKey(_ notification: Notification) {
+    referenceDivider.cancelDrag()
     canvas.resetInputForFocus()
     saveSession()
   }

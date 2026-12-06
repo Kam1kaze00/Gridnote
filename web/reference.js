@@ -724,6 +724,10 @@
       open,
       addPNG,
       files,
+      setPanelSize(key, size) {
+        state = {...state, [key]:size};
+        actions.change(owner, state);
+      },
       copy: () => copyPhoto(selected),
       say,
       clearPaper,

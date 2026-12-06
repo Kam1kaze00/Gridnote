@@ -16,7 +16,10 @@ struct ReferenceShelf: Codable, Equatable {
   var active: String?
   var open = false
   var multiple: Bool?
+  var panelWidth: CGFloat?
+  var panelHeight: CGFloat?
   var valid: Bool {
+    guard [panelWidth,panelHeight].compactMap({ $0 }).allSatisfy({ $0.isFinite && $0 > 0 }) else { return false }
     var roots = Set<String>()
     var seen = Set<String>()
     for item in items {
@@ -34,6 +37,71 @@ struct ReferenceShelf: Codable, Equatable {
     }
     return active.map(seen.contains) ?? true
   }
+}
+
+final class ReferenceDivider: NSView {
+  static let thickness: CGFloat = 10
+  var size: CGFloat = 330
+  var limits: ClosedRange<CGFloat> = 200...600
+  var resize: ((CGFloat, Bool) -> Void)?
+  private var start: (x: CGFloat, size: CGFloat)?
+  var isDragging: Bool { start != nil }
+  override var acceptsFirstResponder: Bool { true }
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    toolTip = "Drag to resize Reference photos"
+    setAccessibilityElement(true)
+    setAccessibilityRole(.splitter)
+    setAccessibilityLabel("Resize Reference photos")
+    setAccessibilityOrientation(.vertical)
+  }
+  required init?(coder: NSCoder) { nil }
+  override func resetCursorRects() {
+    super.resetCursorRects()
+    addCursorRect(bounds, cursor: .resizeLeftRight)
+  }
+  override func draw(_ dirtyRect: NSRect) {
+    chromeToolbar.setFill(); bounds.fill()
+    (isDragging || window?.firstResponder === self ? appAccent : chromeMuted).setFill()
+    NSBezierPath(roundedRect: NSRect(x:bounds.midX - 1.5, y:bounds.midY - 18, width:3, height:36),
+                 xRadius:1.5, yRadius:1.5).fill()
+  }
+  override func mouseDown(with event: NSEvent) {
+    window?.makeFirstResponder(self)
+    start = (event.locationInWindow.x, size)
+    needsDisplay = true
+  }
+  override func mouseDragged(with event: NSEvent) {
+    guard let start else { return }
+    resize?(start.size + start.x - event.locationInWindow.x, false)
+  }
+  override func mouseUp(with event: NSEvent) {
+    guard let start else { return }
+    self.start = nil
+    let final = min(limits.upperBound, max(limits.lowerBound, (start.size + start.x - event.locationInWindow.x).rounded()))
+    resize?(final, final != start.size)
+    needsDisplay = true
+  }
+  func cancelDrag() {
+    guard let start else { return }
+    self.start = nil
+    resize?(start.size, false)
+    needsDisplay = true
+  }
+  override func keyDown(with event: NSEvent) {
+    let step: CGFloat = event.modifierFlags.contains(.shift) ? 48 : 16
+    switch event.keyCode {
+    case 123: resize?(size + step, true)
+    case 124: resize?(size - step, true)
+    case 115: resize?(limits.lowerBound, true)
+    case 119: resize?(limits.upperBound, true)
+    case 53: cancelDrag(); window?.makeFirstResponder(nil)
+    default: super.keyDown(with:event)
+    }
+  }
+  override func accessibilityPerformIncrement() -> Bool { resize?(size + 16,true); return true }
+  override func accessibilityPerformDecrement() -> Bool { resize?(size - 16,true); return true }
 }
 
 extension NoteObject {
@@ -326,6 +394,9 @@ final class ReferenceDock: NSView, WKScriptMessageHandler, WKNavigationDelegate 
       for i in state.items.indices where state.items[i].parent == nil && state.items[i].png == nil {
         state.items[i].png = old[state.items[i].id]?.png
       }
+      // The native divider can move between two messages from the embedded photo viewer.
+      state.panelWidth = canvas.notebook.referenceShelf?.panelWidth
+      state.panelHeight = canvas.notebook.referenceShelf?.panelHeight
       if state.valid {
         canvas.setReferences(state)
         visibility?(state.open)

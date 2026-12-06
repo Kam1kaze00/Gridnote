@@ -702,6 +702,7 @@ export function validate(book) {
   if(book.referenceShelf!=null){
     const shelf=book.referenceShelf,roots=new Set(),seen=new Set();
     if(!Array.isArray(shelf.items)||typeof shelf.open!=="boolean"||(shelf.multiple!=null&&typeof shelf.multiple!=="boolean"))throw Error("Invalid reference shelf.");
+    if ([shelf.panelWidth,shelf.panelHeight].some(n => n != null && (!Number.isFinite(n) || n <= 0))) throw Error("Invalid reference panel size.");
     for(const item of shelf.items){
       if(!item||typeof item.id!=="string"||!item.id||seen.has(item.id)||typeof item.name!=="string"||
         !Number.isInteger(item.turns??0)||(item.turns??0)<0||(item.turns??0)>3||

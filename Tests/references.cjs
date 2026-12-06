@@ -2,6 +2,49 @@ const assert = require("node:assert/strict");
 const { resolve } = require("node:path");
 const { readFileSync } = require("node:fs");
 const engines = require("playwright");
+async function checkDivider(p) {
+  await p.click("#new");
+  await p.click("#references");
+  const divider = p.getByRole("separator",{name:"Resize Reference photos"});
+  const panel = p.locator("#reference-panel"), view = p.locator("#view");
+  async function drag(dx,dy) {
+    const r = await divider.boundingBox(), x = r.x + r.width/2, y = r.y + r.height/2;
+    await p.mouse.move(x,y); await p.mouse.down();
+    await p.mouse.move(x+dx,y+dy,{steps:6}); await p.mouse.up();
+  }
+  const width = async () => Math.round((await panel.boundingBox()).width);
+  const height = async () => Math.round((await panel.boundingBox()).height);
+  const normal = await width();
+  await drag(-100,0);
+  const preferred = await width();
+  assert.equal(preferred,normal+100);
+  await p.click("#references"); await p.click("#references");
+  assert.equal(await width(),preferred);
+  await divider.focus(); await p.keyboard.press("ArrowRight");
+  assert.equal(await width(),preferred-16);
+  await p.setViewportSize({width:390,height:844});
+  await p.waitForFunction(() => document.getElementById("reference-divider").getAttribute("aria-orientation")==="horizontal");
+  const small = await height();
+  await drag(0,60);
+  assert.equal(await height(),small+60);
+  assert((await view.boundingBox()).height >= 200);
+  await p.click("#saved");
+  await p.waitForFunction(async ([w,h]) => {
+    const {lastNotebookInfo,loadRecord} = await import("./store.mjs");
+    const shelf = (await loadRecord((await lastNotebookInfo()).id)).book.referenceShelf;
+    return shelf?.panelWidth === w && shelf.panelHeight === h;
+  },[preferred-16,small+60]);
+  await p.reload(); await p.click("#continue"); await panel.waitFor();
+  assert.equal(await height(),small+60);
+  await p.setViewportSize({width:1024,height:768});
+  await p.waitForFunction(() => document.getElementById("reference-divider").getAttribute("aria-orientation")==="vertical");
+  assert.equal(await width(),preferred-16);
+  await divider.focus(); await p.keyboard.press("End");
+  assert((await view.boundingBox()).width>=319);
+  await p.click("#saved"); await p.reload(); await p.click("#new"); await p.click("#references");
+  assert.equal(await width(),normal,"another notebook starts at its own default");
+  await p.reload();
+}
 (async () => {
   const engine = process.env.ENGINE || "chromium",
     browser = await engines[engine].launch(
@@ -40,6 +83,7 @@ const engines = require("playwright");
         Math.abs(clipped[1][1] - 12) < 0.001 &&
         clipped[2] === 4,
     );
+    await checkDivider(p);
     await p.click("#new");
     const file = resolve(__dirname, "fixtures/exercise.png");
     await p.locator("#imagefile").setInputFiles(file);
