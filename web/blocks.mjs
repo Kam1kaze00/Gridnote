@@ -250,7 +250,7 @@ export function fontFor(style, header = false) {
     "px -apple-system, BlinkMacSystemFont, Arial, sans-serif"
   );
 }
-export function paintText(ctx, value, style, x, y, width, header = false) {
+export function paintText(ctx, value, style, x, y, width, header = false, record, clip) {
   ctx.font = fontFor(style, header);
   ctx.fillStyle = rgb(style.color);
   ctx.textBaseline = "top";
@@ -264,6 +264,10 @@ export function paintText(ctx, value, style, x, y, width, header = false) {
     const left = x + (right ? width : center ? width / 2 : 0);
     const top = y + style.size * (0.12 + i * 1.2);
     ctx.fillText(line, left, top);
+    if (record) {
+      const length = ctx.measureText(line).width;
+      record(line, left - (right ? length : center ? length / 2 : 0), top, style.size, clip);
+    }
     if (style.traits & 4) {
       const length = ctx.measureText(line).width;
       ctx.fillRect(
@@ -275,7 +279,7 @@ export function paintText(ctx, value, style, x, y, width, header = false) {
     }
   }
 }
-export function paintBlock(ctx, o) {
+export function paintBlock(ctx, o, record) {
   const [origin, [w, h]] = o.layoutFrame || o.frame,
     [x, y] = origin,
     size = o.content.text._2;
@@ -309,7 +313,7 @@ export function paintBlock(ctx, o) {
         cx + 3,
         cy + 2,
         Math.max(1, cw - 6),
-        header,
+        header, record, [[cx + 2, cy + 1], [cw - 4, ch - 2]],
       );
       ctx.restore();
     });
@@ -354,6 +358,7 @@ export function paintBlock(ctx, o) {
             ? remaining / 2
             : 0);
       const top = y + 3 + row * size * 1.22;
+      if (record) record(chars.map(([ch]) => ch).join(""), start, top, size, o.frame, cw);
       chars.forEach(([ch, color], col) => {
         ctx.fillStyle = color;
         ctx.fillText(ch, start + col * cw, top);

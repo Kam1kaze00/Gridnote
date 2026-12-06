@@ -1,3 +1,4 @@
+import {pdfTextLayer} from "./pdf-text.mjs";
 import {center,uprightFrame} from "./rotation.mjs";
 import {grainReady, grainIndex, grainPattern, printGrain} from "./writer-grain.mjs";
 import {inkLayers, graphitePattern, graphitePDFFill} from "./ink-materials.mjs";
@@ -160,21 +161,21 @@ export function paintFootprint(ctx, paths, color, flow = 1) {
     ctx.restore();
   } else ctx.fill(paths.body);
 }
-export function paintObject(ctx, o, onReady) {
+export function paintObject(ctx, o, onReady, record) {
   if (o.rotationMask) {
     ctx.save();ctx.beginPath();ctx.moveTo(...o.rotationMask[0]);
     for (const p of o.rotationMask.slice(1)) ctx.lineTo(...p);
-    ctx.closePath();ctx.clip();paintObject(ctx,{...o,rotationMask:null},onReady);ctx.restore();return;
+    ctx.closePath();ctx.clip();paintObject(ctx,{...o,rotationMask:null},onReady,record);ctx.restore();return;
   }
   if(o.rotation && o.rotationAspect && kind(o)!=="ink"){
     const f=uprightFrame(o), [cx,cy]=center(f);
     ctx.save();ctx.beginPath();ctx.rect(...o.frame[0],...o.frame[1]);ctx.clip();
     ctx.translate(cx,cy);ctx.rotate(o.rotation*Math.PI/180);ctx.translate(-cx,-cy);
-    paintObject(ctx,{...o,rotation:0,frame:f,layoutFrame:null},onReady);ctx.restore();return;
+    paintObject(ctx,{...o,rotation:0,frame:f,layoutFrame:null},onReady,record);ctx.restore();return;
   }
   const [[x, y], [w, h]] = o.frame;
   if (o.table || o.codeStyle != null) {
-    paintBlock(ctx, o);
+    paintBlock(ctx, o, record);
     return;
   }
   if (kind(o) === "ink") {
@@ -216,7 +217,7 @@ export function paintObject(ctx, o, onReady) {
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
-  paintText(ctx, value, textFormat(o), lx, ly, lw);
+  paintText(ctx, value, textFormat(o), lx, ly, lw, false, record, o.frame);
   ctx.restore();
 }
 export function drawPDFImage(ctx, img, index) {
@@ -232,6 +233,16 @@ export async function makePDF(book, source, progress) {
     doc = await lib.PDFDocument.create();
   doc.setCreator("Gridnote");
   doc.setProducer("Gridnote");
+  const textLayer = pdfTextLayer(lib, doc);
+  try {
+    await writePages(book, source, progress, lib, doc, textLayer);
+    await textLayer.embed();
+    return doc.save();
+  } finally {
+    textLayer.dispose();
+  }
+}
+async function writePages(book, source, progress, lib, doc, textLayer) {
   const pngs = new Map(), graphite = new Map(), grainCache = new Map();
   const total = pageCount(book);
   const objectsByPage = Array.from({ length: total }, () => []);
@@ -374,7 +385,9 @@ export async function makePDF(book, source, progress) {
         const img = await raster(
           (ctx) => {
             ctx.translate(-x, -y);
-            paintObject(ctx, o);
+            const record = kind(o) === "text"
+              ? textLayer.recorder(ctx, o, page, i, ctx.canvas.width, ctx.canvas.height) : undefined;
+            paintObject(ctx, o, undefined, record);
           },
           w,
           h,
@@ -384,5 +397,4 @@ export async function makePDF(book, source, progress) {
       }
     }
   }
-  return doc.save();
 }

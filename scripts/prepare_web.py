@@ -15,7 +15,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 source_files = """
     ink-materials.mjs writer-grain.mjs image-size.mjs app.mjs blocks.mjs camera.mjs devices.mjs engine.mjs eraser.mjs
-    guide.html index.html launcher.html launcher.css launcher.js manifest.webmanifest pages.mjs render.mjs
+    guide.html index.html launcher.html launcher.css launcher.js manifest.webmanifest pages.mjs render.mjs pdf-text.mjs
     reference.js reference.css reference-divider.mjs rotation.mjs solver.js store.mjs study-geometry.mjs study.mjs style.css updates.mjs
 """.split()
 source_files += [p.relative_to(root / "web").as_posix() for p in sorted((root / "web/assets").glob("*")) if p.is_file() and not p.name.startswith(".")]
@@ -75,6 +75,7 @@ def build(destination, cache):
                     file.write_bytes(tar.extractfile(member).read())
     shutil.copyfile(root / 'LICENSE', destination / 'LICENSE')
     shutil.copyfile(root / 'scripts' / 'licenses' / 'eng-data-LICENSE', vendor / 'eng-traineddata-LICENSE')
+    shutil.copyfile(root / 'scripts/licenses/pdf-text-NOTICE', vendor / 'pdf-text-NOTICE')
     files = sorted(p for p in destination.rglob('*') if p.is_file() and p.name not in ('sw.js', '.DS_Store'))
     revision = hashlib.sha256()
     for path in files:

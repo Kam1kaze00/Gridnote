@@ -1,0 +1,5 @@
+Gridnote embeds the unmodified GlyphLessFont from the Tesseract OCR project in
+PDFs containing typed notebook text. The asset is distributed under Apache 2.0.
+Source: https://github.com/tesseract-ocr/tesseract/blob/main/tessdata/pdf.ttf
+Git blob: d1472b20ef1aebbf5e11573867e9ac13873681b9
+License: eng-traineddata-LICENSE (Apache License, Version 2.0).
