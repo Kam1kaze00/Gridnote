@@ -67,7 +67,7 @@ export function referenceDivider(handle, stage, pages, saved, commit) {
     if (size !== old) commit(key, size);
   };
   const observer = new ResizeObserver(sync);
-  observer.observe(stage); observer.observe(pages);
+  observer.observe(stage);
   stacked.addEventListener("change", sync);
   window.addEventListener("blur", () => finish(false));
   return sync;

@@ -1,6 +1,60 @@
 const assert = require("node:assert/strict");
 const engines = require("playwright");
 
+// Hold the image decoder to reproduce a slow photo without timing the device.
+async function exportDuringImport(page) {
+  const {readFile} = require("node:fs/promises");
+  await page.setViewportSize({width:390,height:844});
+  await page.click("#new");
+  const photo = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 67; c.height = 43;
+    c.getContext("2d").fillRect(0,0,67,43);
+    const decode = Image.prototype.decode;
+    Image.prototype.decode = async function () {
+      if (this.src.startsWith("blob:")) await new Promise(resolve => { window.finishPhoto = resolve; });
+      return decode.call(this);
+    };
+    return c.toDataURL().split(",")[1];
+  });
+  for (const action of ["preview","export","editable"]) {
+    await page.setInputFiles("#imagefile",{name:"worksheet.png",mimeType:"image/png",buffer:Buffer.from(photo,"base64")});
+    await page.waitForFunction(() => !!window.finishPhoto);
+    const downloaded = page.waitForEvent("download");
+    if (action === "editable") {
+      await page.click("#files");
+      await page.getByRole("button",{name:"Download editable notebook"}).click();
+    } else {
+      await page.click("#" + action);
+      assert(await page.locator("#" + action).isDisabled());
+    }
+    await page.evaluate(() => { window.finishPhoto(); delete window.finishPhoto; });
+    if (action === "preview") {
+      await page.waitForFunction(() => document.getElementById("pdfcount").textContent === "1 / 1");
+      await page.click("#pdfsave");
+      await page.click("#pdfclose");
+    }
+    const bytes = await readFile(await (await downloaded).path());
+    if (action === "editable") {
+      assert.equal(JSON.parse(bytes).objects.filter(o => o.content.image?._0 === photo).length,3);
+    } else {
+      const embedded = await page.evaluate(async data => {
+        const {PDFDocument,PDFName} = await import("./vendor/pdf-lib.mjs");
+        const doc = await PDFDocument.load(Uint8Array.from(data));
+        return doc.context.enumerateIndirectObjects().some(([,obj]) => {
+          const d = obj.dict;
+          return d?.get(PDFName.of("Subtype"))?.toString() === "/Image"
+            && d.get(PDFName.of("Width")).asNumber() === 67 && d.get(PDFName.of("Height")).asNumber() === 43;
+        });
+      },Array.from(bytes));
+      assert(embedded,"the prepared PDF contains the accepted worksheet photo");
+      const button = page.locator("#" + action);
+      assert(await button.locator("svg").isVisible(),"compact PDF button retains its icon");
+      assert(await button.locator("span").isHidden());
+    }
+  }
+}
+
 (async () => {
   const engine = process.env.ENGINE || "chromium";
   const browser = await engines[engine].launch(
@@ -21,6 +75,9 @@ const engines = require("playwright");
       };
     });
     await page.goto(process.env.GRIDNOTE_URL);
+    await exportDuringImport(page);
+    await page.reload();
+    await page.setViewportSize({width:1024,height:760});
     await page.click("#new");
     const pixels = await page.evaluate(async () => {
       const canvas = document.createElement("canvas");

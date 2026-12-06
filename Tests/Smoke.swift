@@ -616,6 +616,15 @@ import WebKit
       return canvas.route(event)
     }
     do {
+      let button = visibleViews(ChromeButton.self, in: win.contentView!).first!
+      win.makeFirstResponder(button)
+      expect(win.firstResponder === button && key(" ", 49) != nil && !canvas.spacePan,
+        "Space reaches a focused notebook button")
+      win.makeFirstResponder(canvas)
+      expect(key(" ", 49) == nil && canvas.spacePan, "Space still pans when paper has focus")
+      canvas.resetInputForFocus()
+    }
+    do {
       let original = canvas.notebook, mode = canvas.selectMode
       let visible = canvas.visibleRect
       let pageBreak = paperSize.height
@@ -935,7 +944,11 @@ import WebKit
 
     let inputPDF = qa.appendingPathComponent("exercise.pdf")
     let original = try Data(contentsOf: inputPDF)
+    owner.previewPDF(nil)
     owner.openFile(inputPDF)
+    let previewButton = visibleViews(ChromeButton.self, in: win.contentView!).first { $0.action == #selector(NotebookWindow.previewPDF(_:)) }!
+    for _ in 0..<150 where !previewButton.isEnabled { pump(0.02) }
+    expect(previewButton.isEnabled && win.attachedSheet == nil, "a late preview cannot appear over another notebook")
     expect(
       canvas.notebook.sourcePages == 2 && owner.notebookURL?.pathExtension == "gridnote",
       "opening a PDF creates a separate editable notebook")

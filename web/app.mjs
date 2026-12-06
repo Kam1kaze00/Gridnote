@@ -629,6 +629,7 @@ function togglePages() {
   const before = currentSpot();
   pagesOpening = null;
   pagesPanel.hidden = !pagesPanel.hidden;
+  syncReferenceSize();
   $("page").setAttribute("aria-expanded", String(!pagesPanel.hidden));
   resize();
   refresh();
@@ -3164,7 +3165,10 @@ async function fileMenu() {
           });
         });
       });
-      menuAction("Download editable notebook", () => {
+      menuAction("Download editable notebook", async () => {
+        const id = book.id;
+        await Promise.all([references.settled(), ...pendingImageImports]);
+        if (book.id !== id || !$("welcome").hidden) return;
         const data = JSON.stringify(snapshot());
         download(
           new Blob([data], { type: "application/json" }),
@@ -3280,12 +3284,21 @@ async function pdfAction(preview) {
   const startPage = currentPage();
   const notebookID = book.id;
   const filename = title + (book.sourcePDF ? " - Annotated" : "") + ".pdf";
-  const b = preview ? $("preview") : $("export"),
-    old = b.textContent;
+  const b = preview ? $("preview") : $("export");
+  const caption = b.querySelector("span"), old = caption.textContent;
+  const job = { source: null, render: null };
+  activeExport = job;
+  b.setAttribute("aria-busy", "true");
   $("preview").disabled = $("export").disabled = true;
   try {
-    activeExport = { source, render: makePDF(book, source, (p, n) => (b.textContent = p + "/" + n)) };
-    const bytes = await activeExport.render;
+    if (pendingImageImports.size) {
+      caption.textContent = "Loading photos…";
+      await Promise.all(pendingImageImports);
+      if (book.id !== notebookID || !$("welcome").hidden) return;
+    }
+    job.source = source;
+    job.render = makePDF(snapshot(), source, (p, n) => (caption.textContent = p + "/" + n));
+    const bytes = await job.render;
     const file = new File([bytes], filename, { type: "application/pdf" });
     if (!preview) {
       download(file, file.name);
@@ -3307,7 +3320,8 @@ async function pdfAction(preview) {
     await updatePreview();
   } finally {
     activeExport = null;
-    b.textContent = old;
+    caption.textContent = old;
+    b.removeAttribute("aria-busy");
     $("preview").disabled = $("export").disabled = false;
   }
 }
