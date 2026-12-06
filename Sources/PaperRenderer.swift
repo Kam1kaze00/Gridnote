@@ -139,6 +139,11 @@ final class PaperRenderer {
   }
 
   func draw(_ object: NoteObject, context: CGContext) {
+    if let mask=object.rotationMask {
+      context.saveGState();context.beginPath();context.addLines(between:mask);context.closePath();context.clip()
+      var unmasked=object;unmasked.rotationMask=nil
+      draw(unmasked,context:context);context.restoreGState();return
+    }
     if let angle=object.rotation, angle != 0, object.rotationAspect != nil {
       let f=object.uprightFrame
       context.saveGState();context.clip(to:object.frame)

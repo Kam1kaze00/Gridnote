@@ -126,6 +126,7 @@ final class NotebookStorage {
       (notebook.pagePaper ?? [:]).keys.allSatisfy({ (0..<100_000).contains($0) }),
       Set(notebook.objects.map(\.id)).count == notebook.objects.count,
       notebook.objects.allSatisfy({ object in
+        guard object.rotationMask.map({ $0.count >= 3 && $0.allSatisfy { coordinate($0.x) && coordinate($0.y) } }) ?? true else { return false }
         guard (-180...180).contains(object.rotation ?? 0), (object.rotationAspect ?? 1)>0, (object.rotationAspect ?? 1).isFinite, validFrame(object.frame), object.layoutFrame.map(validFrame) ?? true else { return false }
         if case .ink(let points, _) = object.content {
           return !points.isEmpty && points.allSatisfy {

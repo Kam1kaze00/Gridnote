@@ -364,35 +364,71 @@ import WebKit
     canvas.chooseTool(.brush)
     owner.window?.makeFirstResponder(canvas)
   }
-  static func referenceChecks(qa:URL,preferences:PenPreferences,image:Data) throws {
-    let c=NoteCanvas(preferences:preferences), dock=ReferenceDock()
-    let window=NSWindow(contentRect:CGRect(x:0,y:0,width:285,height:430),styleMask:[.titled],backing:.buffered,defer:false)
-    window.contentView=dock;dock.canvas=c;c.load(Notebook());window.orderBack(nil)
-    dock.pin(image,name:"Worksheet")
-    guard let wk=dock.subviews.compactMap({$0 as? WKWebView}).first else{expect(false,"native reference panel loads bundled editor");return}
-    func evaluate(_ script:String)->Any?{
-      var done=false,value:Any?
-      wk.evaluateJavaScript(script){v,_ in value=v;done=true}
-      for _ in 0..<80 where !done{pump(0.025)}
+  static func referenceChecks(qa: URL, preferences: PenPreferences, image: Data) throws {
+    let c = NoteCanvas(preferences: preferences), dock = ReferenceDock()
+    let window = NSWindow(
+      contentRect: CGRect(x: 0, y: 0, width: 285, height: 430), styleMask: [.titled],
+      backing: .buffered, defer: false)
+    window.contentView = dock; dock.canvas = c; c.load(Notebook()); window.orderBack(nil)
+    dock.pin(image, name: "Worksheet")
+    guard let wk = dock.subviews.compactMap({ $0 as? WKWebView }).first else {
+      expect(false, "native reference panel loads bundled editor"); return
+    }
+    func evaluate(_ script: String) -> Any? {
+      var done = false, value: Any?
+      wk.evaluateJavaScript(script) { v, _ in
+        value = v; done = true
+      }
+      for _ in 0..<80 where !done { pump(0.025) }
       return value
     }
-    var loaded=false
-    for _ in 0..<120 where !loaded{pump(0.05);loaded=(evaluate("document.querySelector('.ref-rows button')?.textContent") as? String)=="Worksheet"}
-    expect(loaded,"Mac dock displays a pinned worksheet through its normal bridge")
-    _=evaluate("document.querySelector('[data-r=turn]').click()")
-    for _ in 0..<60 where c.notebook.referenceShelf?.items.first?.turns != 1 {pump(0.03)}
-    expect(c.notebook.referenceShelf?.items.first?.turns==1 && c.notebook.referenceShelf?.items.first?.png==image,"reference rotation retains the original image bytes")
-    _=evaluate("document.querySelector('[data-r=insert]').click()")
-    for _ in 0..<70 where c.notebook.objects.isEmpty {pump(0.04)}
-    expect(c.notebook.objects.count==1,"Add to page inserts a separate editable photo on Mac")
-    _=evaluate("document.querySelector('[data-r=remove]').click()")
-    for _ in 0..<50 where c.notebook.referenceShelf?.items.isEmpty != true{pump(0.025)}
-    expect(c.notebook.referenceShelf?.items.isEmpty==true && c.notebook.objects.count==1,"removing a reference preserves the page copy")
-    let f=CGRect(x:80,y:85,width:80,height:36),o=NoteObject(frame:f,content:.image(image)),rotated=o.rotated(to:90)
-    expect(abs(rotated.frame.width-36)<0.01 && abs(rotated.uprightFrame.width-80)<0.01,"turning a page photo preserves its natural proportions")
-    c.notebook.objects=[rotated];c.setSelection([rotated.id]);expect(c.selectionSnapshot() != nil,"rotated photo can be clipped back into references")
-    let pdf=try PaperRenderer().export(c.notebook);expect(PDFDocument(data:pdf)?.pageCount==1,"rotated notebook exports on A4")
-    dock.stop();window.orderOut(nil)
+    var loaded = false
+    for _ in 0..<120 where !loaded {
+      pump(0.05);
+      loaded =
+        (evaluate("document.querySelector('.ref-rows button')?.textContent") as? String)
+        == "Worksheet"
+    }
+    expect(loaded, "Mac dock displays a pinned worksheet through its normal bridge")
+    _ = evaluate("document.querySelector('[data-r=turn]').click()")
+    for _ in 0..<60 where c.notebook.referenceShelf?.items.first?.turns != 1 { pump(0.03) }
+    expect(
+      c.notebook.referenceShelf?.items.first?.turns == 1
+        && c.notebook.referenceShelf?.items.first?.png == image,
+      "reference rotation retains the original image bytes")
+    _ = evaluate("document.querySelector('[data-r=insert]').click()")
+    for _ in 0..<70 where c.notebook.objects.isEmpty { pump(0.04) }
+    expect(c.notebook.objects.count == 1, "Add to page inserts a separate editable photo on Mac")
+    _ = evaluate("document.querySelector('[data-r=remove]').click()")
+    for _ in 0..<50 where c.notebook.referenceShelf?.items.isEmpty != true { pump(0.025) }
+    expect(
+      c.notebook.referenceShelf?.items.isEmpty == true && c.notebook.objects.count == 1,
+      "removing a reference preserves the page copy")
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    board.setData(image, forType: .png)
+    expect(
+      dock.pastePhotos(from: board)
+        && c.notebook.referenceShelf?.items.first?.name == "Pasted photo"
+        && c.notebook.objects.count == 1, "pasting into Reference keeps the image beside the page")
+    let f = CGRect(x: 80, y: 85, width: 80, height: 36),
+      o = NoteObject(frame: f, content: .image(image)), rotated = o.rotated(to: 90)
+    expect(
+      abs(rotated.frame.width - 36) < 0.01 && abs(rotated.uprightFrame.width - 80) < 0.01,
+      "turning a page photo preserves its natural proportions")
+    c.notebook.objects = [rotated]; c.setSelection([rotated.id]);
+    expect(c.selectionSnapshot() != nil, "rotated photo can be clipped back into references")
+    var fragment = o
+    fragment.layoutFrame = o.frame
+    fragment.frame.size.height = 12
+    let cut = fragment.rotated(to: 90)
+    expect(
+      abs(cut.frame.width - 12) < 0.001 && abs(cut.frame.height - 80) < 0.001
+        && cut.rotationMask?.count == 4, "rotating a page fragment keeps the hidden portion clipped"
+    )
+    let pdf = try PaperRenderer().export(c.notebook);
+    expect(PDFDocument(data: pdf)?.pageCount == 1, "rotated notebook exports on A4")
+    dock.stop(); window.orderOut(nil)
   }
   static func main() throws {
     _ = NSApplication.shared

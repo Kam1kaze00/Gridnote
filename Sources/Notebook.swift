@@ -75,6 +75,7 @@ struct NoteObject: Codable, Equatable, Identifiable {
   var codeStyle: Bool?
   var rotation: CGFloat? = nil
   var rotationAspect: CGFloat? = nil
+  var rotationMask: [CGPoint]? = nil
   var originalImage: Data? = nil
   var layoutFrame: CGRect? = nil
 
@@ -104,6 +105,7 @@ struct NoteObject: Codable, Equatable, Identifiable {
     result.frame = CGRect(
       origin: anchor + (frame.origin - anchor) * scale + offset,
       size: CGSize(width: frame.width * scale, height: frame.height * scale))
+    result.rotationMask = rotationMask?.map { anchor + ($0 - anchor) * scale + offset }
     if let layoutFrame {
       result.layoutFrame = CGRect(
         origin: anchor + (layoutFrame.origin - anchor) * scale + offset,
@@ -133,6 +135,8 @@ struct NoteObject: Codable, Equatable, Identifiable {
 
   func contains(_ point: CGPoint, tolerance: CGFloat) -> Bool {
     guard frame.insetBy(dx: -tolerance, dy: -tolerance).contains(point) else { return false }
+    if let mask=rotationMask, !pointInPolygon(point,mask),
+      !mask.indices.contains(where:{distance(point,toSegmentFrom:mask[$0],to:mask[($0+1)%mask.count])<=tolerance}) { return false }
     if let rotation, rotation != 0, rotationAspect != nil {
       let f=uprightFrame, local=rotatePoint(point,around:CGPoint(x:f.midX,y:f.midY),degrees:-rotation)
       return f.insetBy(dx:-tolerance,dy:-tolerance).contains(local)

@@ -161,6 +161,11 @@ export function paintFootprint(ctx, paths, color, flow = 1) {
   } else ctx.fill(paths.body);
 }
 export function paintObject(ctx, o, onReady) {
+  if (o.rotationMask) {
+    ctx.save();ctx.beginPath();ctx.moveTo(...o.rotationMask[0]);
+    for (const p of o.rotationMask.slice(1)) ctx.lineTo(...p);
+    ctx.closePath();ctx.clip();paintObject(ctx,{...o,rotationMask:null},onReady);ctx.restore();return;
+  }
   if(o.rotation && o.rotationAspect && kind(o)!=="ink"){
     const f=uprightFrame(o), [cx,cy]=center(f);
     ctx.save();ctx.beginPath();ctx.rect(...o.frame[0],...o.frame[1]);ctx.clip();
@@ -320,7 +325,7 @@ export async function makePDF(book, source, progress) {
     }
     for (const o of objectsByPage[i]) {
       const [[x, y], [w, h]] = o.frame;
-      if (kind(o) === "ink") {
+      if (kind(o) === "ink" && !o.rotationMask) {
         const c = o.content.ink._1;
         const core = materialCorePath(o);
         const options = {
@@ -344,7 +349,7 @@ export async function makePDF(book, source, progress) {
           else if (core) page.drawSvgPath(core, {...options, opacity: inkLayers(o.inkNib?.tip, o.inkNib?.finish, o.inkNib?.materialVersion)[1] * (o.opacity ?? 1)});
         }
         if (o.layoutFrame) page.pushOperators(lib.popGraphicsState());
-      } else if (kind(o) === "image" && !o.rotation) {
+      } else if (kind(o) === "image" && !o.rotation && !o.rotationMask) {
         let img = pngs.get(o.id);
         if (!img) {
           img = await doc.embedPng(from64(o.content.image._0));

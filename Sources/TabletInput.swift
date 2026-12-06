@@ -139,6 +139,7 @@ extension NoteCanvas {
       targetlessTablet
       ? window.convertPoint(fromScreen: NSEvent.mouseLocation) : event.locationInWindow
     let local = convert(windowPoint, from: nil)
+    if !tipIsDown && !buttons.scrolling && handlesSelectionControl(at: local) { return event }
     let onPaper =
       visibleRect.contains(local) && editor?.frame.contains(local) != true
       && (enclosingScrollView?.contentView.visibleRect.contains(

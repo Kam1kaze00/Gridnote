@@ -938,3 +938,5 @@ header .document svg { display: none; }
 #rotation-handle{border-radius:50%;cursor:grab}#rotation-angle{border-radius:4px;pointer-events:none;min-height:auto}
 @media(pointer:coarse){#selection-corner,#rotation-handle{min-width:40px;min-height:40px}}
 @media(max-width:650px){#reference-panel{width:100%;height:min(33%,260px);top:0;bottom:auto;border:0;border-bottom:1px solid #465052}#stage.with-references #view{right:0;top:min(33%,260px)}#reference-panel .ref-view{max-height:120px}#reference-panel .ref-rows{max-height:105px}}
+
+@media(max-width:650px){#reference-panel .ref-clipping canvas{max-height:120px}}

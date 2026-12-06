@@ -540,6 +540,13 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     ]
     monitor = NSEvent.addLocalMonitorForEvents(matching: types) { [weak self] event in
       guard let self else { return event }
+      if event.window === self.window, [.keyDown, .keyUp].contains(event.type),
+        self.referenceDock.hasKeyboardFocus(in: self.window) {
+        if event.type == .keyDown, event.keyCode == 9,
+          event.modifierFlags.intersection([.command,.shift,.option,.control]) == .command,
+          self.referenceDock.pastePhotos(from: self.canvas.clipboard) { return nil }
+        return event
+      }
       return self.canvas.route(event)
     }
     updateTools()

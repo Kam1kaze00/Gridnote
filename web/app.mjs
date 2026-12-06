@@ -232,13 +232,14 @@ function snapshot() {
   }
   if (editing) {
     const value = editor.value;
-    const o = textObject(
+    let o = textObject(
       editing.object,
       value,
       editing.object.frame[0],
       editing.object.content.text._2,
       editing.object.content.text._1,
     );
+    if (editing.angle) o = turned(o, editing.angle);
     const list = book.objects.filter((x) => x.id !== o.id);
     if (value.trim()) {
       const idx = book.objects.findIndex((x) => x.id === o.id);
@@ -893,7 +894,12 @@ function paint() {
     ctx.fillStyle = "#168781";
     ctx.fillRect(0, cut + gap, W, 1.5 / scale);
   }
-  if (effective() === "selector" && selection.size) {
+  if (effective() === "selector" && referenceRegion && !gesture) {
+    ctx.save();
+    ctx.strokeStyle = "#197c6f";ctx.lineWidth = 1 / scale;
+    ctx.setLineDash([4 / scale, 3 / scale]);ctx.strokeRect(...referenceRegion[0], ...referenceRegion[1]);
+    ctx.restore();
+  } else if (effective() === "selector" && selection.size) {
     const box = groupRect(selected());
     if (box) {
       const pad = 4 / scale,
@@ -1015,6 +1021,7 @@ view.addEventListener(
   { passive: true },
 );
 function pickTool(id) {
+  referenceRegion = null;
   erasingContact = false;
   clearStudyHighlights();
   studySequence++;
@@ -1177,9 +1184,7 @@ function begin(p, e) {
       mode === "table" &&
       [...book.objects].reverse().find((o) => o.table && contains(o.frame, p));
     if (table) {
-      const i = table.table.cells.findIndex((_, i) =>
-        contains(cellFrame(table, i), p),
-      );
+      const i = tableCellAt(table, p);
       if (i >= 0) startCell(table, i);
       return;
     }
@@ -1190,9 +1195,7 @@ function begin(p, e) {
       .reverse()
       .find((o) => kind(o) === "text" && hit(o, p, 1 / scale));
     if (old?.table) {
-      const i = old.table.cells.findIndex((_, i) =>
-        contains(cellFrame(old, i), p),
-      );
+      const i = tableCellAt(old, p);
       if (i >= 0) startCell(old, i);
     } else startText(p, old);
     return;
@@ -1473,14 +1476,22 @@ function move(p, e) {
   }
   draw();
 }
+function editGeometry(o) {
+  return o.rotation && o.rotationAspect ? {...o,frame:uprightFrame(o),layoutFrame:null,rotation:0,rotationAspect:null} : o;
+}
+function editPoint(o, point) {
+  return o.rotation ? around(point,center(uprightFrame(o)),-o.rotation) : point;
+}
+function tableCellAt(o, point) {
+  const layout = editGeometry(o), local = editPoint(o, point);
+  return o.table.cells.findIndex((_, i) => contains(cellFrame(layout, i), local));
+}
 function editTappedObject(object, point) {
   if (object.table) {
-    const i = object.table.cells.findIndex((_, i) =>
-      contains(cellFrame(object, i), point),
-    );
+    const i = tableCellAt(object, point);
     if (i >= 0) startCell(object, i);
   } else startText(point, object);
-  if (editing) placeCaretAtTap(point);
+  if (editing) placeCaretAtTap(editPoint(object,point));
 }
 function finishGesture(p) {
   stopSelectionScroll();
@@ -2023,9 +2034,9 @@ $("edit-done").onclick = () => { finishText(); refresh(); };
 function startText(p, old, caret, length = 0, cellEdit) {
   const prefs = settings(),
     at = [clamp(p[0], 4, W - 94), Math.max(0, p[1])],
-    o = old || textObject(null, "", at, prefs.textSize, inks[prefs.textInk]);
+    o = old ? editGeometry(old) : textObject(null, "", at, prefs.textSize, inks[prefs.textInk]);
   if (!old && prefs.code) o.codeStyle = true;
-  editing = { object: o, existing: !!old, ...cellEdit };
+  editing = { object: o, existing: !!old, angle: old?.rotation || 0, ...cellEdit };
   selection = old && tool === "selector" ? new Set([old.id]) : new Set();
   editor.value = o.content.text._0;
   editor.hidden = false;
@@ -2081,7 +2092,7 @@ function placeCaretAtTap(p) {
 }
 function startCell(o, i, caret, length = 0) {
   if (!Number.isInteger(i) || i < 0 || i >= o.table.cells.length) return;
-  const frame = cellFrame(o, i),
+  const frame = cellFrame(editGeometry(o), i),
     style = textFormat(o, i),
     proxy = {
       id: o.id,
@@ -3880,7 +3891,7 @@ function layerMenu(anchor){
     const area=groupRect(selected());if(!area)return;
     const list=book.objects.filter(o=>overlaps(o.frame,area)).reverse();
     for(const [i,o] of list.entries()){
-      const row=$el("div");row.className="ref-title";const label=o.table?"Table":kind(o)==="image"?"Photo":kind(o)==="ink"?"Handwriting":o.content.text._0.slice(0,38)||"Text";
+      const row=$el("div");row.className="ref-title";const label=o.table?"Table":o.codeStyle!=null?"Code":kind(o)==="image"?"Photo":o.instrument==="shape"?"Shape":o.instrument==="marker"?"Highlighter":kind(o)==="ink"?"Handwriting":o.content.text._0.slice(0,38)||"Text";
       row.append($el("strong",label));for(const [delta,mark] of [[-1,"↑"],[1,"↓"]]){
         const other=list[i+delta],b=button(mark,()=>{const next=[...book.objects],at=next.indexOf(o),to=next.indexOf(other);next.splice(at,1);next.splice(to,0,o);setObjects(next,"Change layer order");layerMenu(anchor)});
         b.disabled=!other;b.setAttribute("aria-label","Move "+label+(delta<0?" forward":" backward"));row.append(b)
@@ -3889,11 +3900,41 @@ function layerMenu(anchor){
   })
 }
 function rotateMenu(){
-  const o=selected()[0];if(!o)return;
-  openPop(turnHandle,"angle","Rotation",()=>{const line=$el("div");line.className="ref-title";
-    const input=document.createElement("input");input.type="number";input.min=-180;input.max=180;input.value=o.rotation||0;input.setAttribute("aria-label","Angle in degrees");input.style.width="6em";
-    const commit=n=>{if(!Number.isFinite(n))return;setObjects(book.objects.map(i=>i.id===o.id?turned(i,n):i),"Rotate");closePop()};
-    line.append(button("−90°",()=>commit((o.rotation||0)-90)),input,button("+90°",()=>commit((o.rotation||0)+90)),button("Done",()=>commit(input.valueAsNumber)));input.onkeydown=e=>{if(e.key==="Enter"){e.stopPropagation();commit(input.valueAsNumber)}};pop.append(line)})
+  const original = selected()[0];
+  if (!original) return;
+  openPop(turnHandle, "angle", "Rotate selection", () => {
+    const line = $el("div"); line.className = "ref-title";
+    const input = document.createElement("input"), slider = document.createElement("input");
+    input.type = "number"; slider.type = "range";
+    for (const control of [input,slider]) {
+      control.min = -180; control.max = 180; control.step = 1; control.value = original.rotation || 0;
+    }
+    input.setAttribute("aria-label","Angle in degrees");input.style.width = "6em";
+    slider.setAttribute("aria-label","Rotation in degrees");slider.style.width = "100%";
+    let before = null;
+    const commit = (angle, dismiss = true) => {
+      if (!Number.isFinite(angle)) return;
+      const previous = before || book.objects;
+      before = null;
+      const next = previous.map(o => o.id === original.id ? turned(o,angle) : o);
+      if (next.some((o,i) => o !== previous[i])) setObjects(next,"Rotate",previous);
+      else { book = {...book,objects:previous}; draw(); }
+      input.value = slider.value = normalAngle(angle);
+      if (dismiss) closePop();
+    };
+    slider.oninput = () => {
+      before ??= book.objects;
+      const angle = slider.valueAsNumber;
+      input.value = angle;
+      book = {...book, objects:before.map(o => o.id === original.id ? turned(o,angle) : o)};
+      draw();
+    };
+    slider.onchange = () => commit(slider.valueAsNumber,false);
+    pop.addEventListener("panelclose", () => { if (before) commit(slider.valueAsNumber,false); },{once:true});
+    line.append(button("−90°",()=>commit(Number(input.value)-90)),input,button("+90°",()=>commit(Number(input.value)+90)),button("Done",()=>commit(input.valueAsNumber)));
+    input.onkeydown = e => { if (e.key === "Enter") { e.stopPropagation(); commit(input.valueAsNumber); } };
+    pop.append(line,slider);
+  });
 }
 function bearing(e,o){const p=point(e),c=center(o.frame);return Math.atan2(p[1]-c[1],p[0]-c[0])*180/Math.PI}
 turnHandle.onpointerdown=e=>{if(e.button||rotationDrag)return;const o=selected()[0];if(!o)return;e.preventDefault();closePop();turnHandle.setPointerCapture(e.pointerId);rotationDrag={id:e.pointerId,doc:book.id,o,before:book.objects,start:bearing(e,o),x:e.clientX,y:e.clientY,changed:false}};

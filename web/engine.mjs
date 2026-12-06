@@ -509,6 +509,7 @@ export function touchesInk(o, a, b, r) {
   );
 }
 export function hit(o, p, r) {
+  if (o.rotationMask && !inside(p,o.rotationMask) && !o.rotationMask.some((q,i,a)=>near(p,q,a[(i+1)%a.length])<=r)) return false;
   if(o.rotation && o.rotationAspect && kind(o)!=="ink"){const f=uprightFrame(o);return contains(o.frame,p,r)&&contains(f,around(p,center(f),-o.rotation),r)}
   return kind(o) === "ink" ? touchesInk(o, p, p, r) : contains(o.frame, p, r);
 }
@@ -569,6 +570,7 @@ export function transform(o, anchor, scale, dx, dy) {
     copy.content = {
       text: { ...o.content.text, _2: o.content.text._2 * scale },
     };
+  if (o.rotationMask) copy.rotationMask = o.rotationMask.map(apply);
   if (scale !== 1 && o.table?.formats)
     copy.table = {
       ...o.table,
@@ -699,7 +701,7 @@ export function validate(book) {
     throw Error("Invalid paper page number.");
   if(book.referenceShelf!=null){
     const shelf=book.referenceShelf,roots=new Set(),seen=new Set();
-    if(!Array.isArray(shelf.items))throw Error("Invalid reference shelf.");
+    if(!Array.isArray(shelf.items)||typeof shelf.open!=="boolean"||(shelf.multiple!=null&&typeof shelf.multiple!=="boolean"))throw Error("Invalid reference shelf.");
     for(const item of shelf.items){
       if(!item||typeof item.id!=="string"||!item.id||seen.has(item.id)||typeof item.name!=="string"||
         !Number.isInteger(item.turns??0)||(item.turns??0)<0||(item.turns??0)>3||
@@ -720,6 +722,7 @@ export function validate(book) {
     if (!o || !checkFrame(o.frame) || (o.layoutFrame != null && !checkFrame(o.layoutFrame)) ||
         typeof o.id !== "string" || !o.id || ids.has(o.id) || !o.content || Object.keys(o.content).length !== 1)
       throw Error("Invalid notebook object.");
+    if (o.rotationMask != null && (!Array.isArray(o.rotationMask) || o.rotationMask.length<3 || !o.rotationMask.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))))throw Error("Invalid rotated clip.");
     if(!Number.isFinite(o.rotation??0)||Math.abs(o.rotation??0)>180||!Number.isFinite(o.rotationAspect??1)||(o.rotationAspect??1)<=0)throw Error("Invalid rotation.");
     ids.add(o.id);
     const k = kind(o),

@@ -52,7 +52,21 @@ final class NotebookUITests: XCTestCase {
         app.buttons["Clip"].firstMatch.tap()
         let batch = app.descendants(matching:.any).matching(NSPredicate(format:"label == %@", "Keep clipping this photo")).firstMatch
         XCTAssertTrue(batch.waitForExistence(timeout: 8))
+        batch.tap()
+        let photo = app.images["Current reference photo"].firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 8))
+        for (index,x) in [0.12,0.40].enumerated() {
+            let start = photo.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.12))
+            let end = photo.coordinate(withNormalizedOffset: CGVector(dx: x + 0.36, dy: 0.55))
+            start.press(forDuration: 0.12, thenDragTo: end)
+            let name = "Clip " + String(index + 1)
+            XCTAssertTrue(app.buttons[name].firstMatch.waitForExistence(timeout: 8),app.debugDescription)
+        }
         app.buttons["Done"].firstMatch.tap()
+        let referenceShot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        referenceShot.name = "Gridnote-iPad-Reference"
+        referenceShot.lifetime = .keepAlways
+        add(referenceShot)
         app.buttons["Hide references"].firstMatch.tap()
         // The normal file import, notebook database, PDF worker and system export
         // should all work using the resources in the installed app.
