@@ -16,7 +16,7 @@ root = Path(__file__).resolve().parents[1]
 source_files = """
     ink-materials.mjs writer-grain.mjs image-size.mjs app.mjs blocks.mjs camera.mjs devices.mjs engine.mjs eraser.mjs
     guide.html index.html launcher.html launcher.css launcher.js manifest.webmanifest pages.mjs render.mjs
-    reference.js reference.css rotation.mjs solver.js store.mjs study-geometry.mjs study.mjs style.css updates.mjs
+    reference.js reference.css reference-divider.mjs rotation.mjs solver.js store.mjs study-geometry.mjs study.mjs style.css updates.mjs
 """.split()
 source_files += [p.relative_to(root / "web").as_posix() for p in sorted((root / "web/assets").glob("*")) if p.is_file() and not p.name.startswith(".")]
 packages = {

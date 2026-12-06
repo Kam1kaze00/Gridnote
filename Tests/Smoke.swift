@@ -441,6 +441,41 @@ import WebKit
     expect(PDFDocument(data: pdf)?.pageCount == 1, "rotated notebook exports on A4")
     dock.stop(); window.orderOut(nil)
   }
+  static func checkReferenceDivider(qa: URL, preferences: PenPreferences) throws {
+    let store = NotebookStorage(directory:qa.appendingPathComponent("divider-test"))
+    let owner = NotebookWindow(storage:store, preferences:preferences)
+    owner.newNotebook(nil)
+    let first = owner.notebookURL!
+    owner.toggleReferences(nil)
+    let win = owner.window!
+    let divider = visibleViews(ReferenceDivider.self, in:win.contentView!).first!
+    let normal = divider.size
+    func event(_ type:NSEvent.EventType, _ x:CGFloat) -> NSEvent {
+      NSEvent.mouseEvent(with:type, location:NSPoint(x:x,y:180), modifierFlags:[],
+        timestamp:ProcessInfo.processInfo.systemUptime, windowNumber:win.windowNumber,
+        context:nil,eventNumber:1,clickCount:1,pressure:1)!
+    }
+    divider.mouseDown(with:event(.leftMouseDown,500))
+    divider.mouseDragged(with:event(.leftMouseDragged,406))
+    expect(divider.size == normal + 94 && owner.canvas.notebook.referenceShelf?.panelWidth == nil,
+           "reference divider lays out live without saving each drag sample")
+    divider.mouseUp(with:event(.leftMouseUp,406))
+    let wanted = normal + 94
+    expect(owner.canvas.notebook.referenceShelf?.panelWidth == wanted, "release remembers the Mac reference width")
+    divider.mouseDown(with:event(.leftMouseDown,406))
+    divider.mouseDragged(with:event(.leftMouseDragged,452))
+    divider.cancelDrag()
+    expect(divider.size == wanted, "canceling a resize restores the previous width")
+    owner.toggleReferences(nil); owner.toggleReferences(nil)
+    expect(divider.size == wanted, "closing the reference shelf keeps its width")
+    owner.newNotebook(nil); owner.toggleReferences(nil)
+    expect(divider.size == normal, "another notebook keeps its own reference width")
+    owner.openFile(first)
+    expect(divider.size == wanted && !divider.isHidden, "reopening the saved notebook restores its divider")
+    let disk = try store.open(first).notebook
+    expect(disk.referenceShelf?.panelWidth == wanted, "the editable notebook stores the divider size on disk")
+    win.orderOut(nil)
+  }
   static func main() throws {
     _ = NSApplication.shared
     NSApp.setActivationPolicy(.regular)
@@ -1464,6 +1499,7 @@ import WebKit
       expect(canvas.notebook.objects.count == before + 5 && pasted.last!.minY > pasted.first!.maxY,
         "pasting two image files preserves both photos and their spacing")
     }
+    try checkReferenceDivider(qa:qa, preferences:preferences)
     print("Finished \(checks) checks.")
     win.orderOut(nil)
   }

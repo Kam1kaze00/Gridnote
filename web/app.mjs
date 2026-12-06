@@ -2,6 +2,7 @@ import {around,center,uprightFrame,turned,dragAngle,normalAngle} from "./rotatio
 import { imageSize, initialImageSize } from "./image-size.mjs";
 import { releaseLookup, updatePanel } from "./updates.mjs";
 import { pageSidebar } from "./pages.mjs";
+import { referenceDivider } from "./reference-divider.mjs";
 import { arrangedPages, sourceIndex } from "./engine.mjs";
 import { erasePart } from "./eraser.mjs";
 import { scanProblems, studyContent } from "./study.mjs";
@@ -490,6 +491,7 @@ async function openBook(next, name, { state, storedRevision = null, recovered = 
     $(id).hidden = false;
   $("name").textContent = title;
   document.title = title + " · Gridnote";
+  syncReferenceSize();
   resize();
   view.scrollTo((state?.x || 0) * scale, (state?.y || 0) * scale);
   if (state?.editing) {
@@ -3844,6 +3846,8 @@ const referencePanel=$("reference-panel"),turnHandle=$("rotation-handle"),corner
 let referenceRegion=null,rotationDrag=null;
 function referenceVisibility(open){
   referencePanel.hidden=!open;$("stage").classList.toggle("with-references",open);
+  $("reference-divider").hidden=!open;
+  syncReferenceSize();
   $("references").setAttribute("aria-expanded",String(open));
   // The paper and its hit targets must use the same scale on the first pointer event.
   if (book && !document.body.classList.contains("launching")) {
@@ -3856,6 +3860,8 @@ const references=GridnoteReferences.mount(referencePanel,{
   visibility:referenceVisibility,focus:()=>sheet.focus({preventScroll:true}),
   insert(data,w,h){placeImage({id:uid(),frame:[[0,0],[w,h]],content:{image:{_0:data}}},[view.scrollLeft/scale+2*G,view.scrollTop/scale+2*G],currentPage());sheet.focus({preventScroll:true})}
 });
+const syncReferenceSize = referenceDivider($("reference-divider"), $("stage"), pagesPanel,
+  () => references.state, (key, size) => references.setPanelSize(key, size));
 $("references").onclick=()=>{finishText();closePop();references.open(referencePanel.hidden);(referencePanel.hidden?sheet:referencePanel).focus({preventScroll:true})};
 function positionSelectionActions(){
   const items=effective()==="selector"&&!editing?selected():[],region=effective()==="selector"&&!editing?referenceRegion:null;

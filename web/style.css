@@ -935,17 +935,26 @@ header .document svg { display: none; }
 #stage{--reference-width:clamp(232px,30%,338px)}
 #reference-panel{position:absolute;right:0;top:0;bottom:0;width:var(--reference-width);border-left:1px solid #465052}
 #stage.with-references #view{right:var(--reference-width)}
+#stage {--ref-edge:10px}
+#reference-panel {padding-left:var(--ref-edge)}
+#reference-divider {position:absolute;top:0;bottom:0;right:calc(var(--reference-width) - var(--ref-edge));width:var(--ref-edge);cursor:col-resize;touch-action:none;user-select:none;display:grid;place-items:center}
+#reference-divider[hidden] {display:none}
+#reference-divider::after {content:"";width:3px;height:36px;border-radius:3px;background:#657575}
+#reference-divider:is(:hover,:focus-visible,.dragging)::after {background:#97dbcd}
+@media (pointer:coarse) {#stage {--ref-edge:22px}}
 #selection-corner,#rotation-handle,#rotation-angle{position:absolute;z-index:2;transform:translate(-50%,-50%);background:#24473f;color:#dcfff3;border:1px solid #91cabb;min-width:28px;min-height:27px;padding:0 4px;touch-action:none}
 #rotation-handle{border-radius:50%;cursor:grab}#rotation-angle{border-radius:4px;pointer-events:none;min-height:auto}
 @media(pointer:coarse){#selection-corner,#rotation-handle{min-width:40px;min-height:40px}}
 @media (max-width:650px) {
   #stage {--reference-height:clamp(202px,39%,282px)}
   #reference-panel {
-    display:flex; flex-direction:column; overflow:hidden; width:100%; height:var(--reference-height);
+    display:flex; flex-direction:column; overflow:hidden; width:100%; height:var(--reference-height);padding:0 0 var(--ref-edge);
     top:0;bottom:auto;border:0;border-bottom:1px solid #465052;
   }
   #reference-panel[hidden] {display:none}
   #stage.with-references #view {right:0;top:var(--reference-height)}
+  #reference-divider {left:0;right:0;top:calc(var(--reference-height) - var(--ref-edge));bottom:auto;width:auto;height:var(--ref-edge);cursor:row-resize}
+  #reference-divider::after {width:36px;height:3px}
   #reference-panel>.ref-title {flex:none;padding:0 8px}
   #reference-panel .ref-body {
     display:grid;flex:1;min-height:0;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);
