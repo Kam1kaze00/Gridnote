@@ -53,6 +53,23 @@ export async function readPDF(bytes) {
     isEvalSupported: false,
   }).promise;
 }
+export async function pdfTextItems(page) {
+  if (page.isPureXfa || typeof ReadableStream.prototype[Symbol.asyncIterator] === "function") {
+    return (await page.getTextContent()).items;
+  }
+  // Some iPad WebKit versions have stream readers but no async iterator.
+  const reader = page.streamTextContent().getReader();
+  const items = [];
+  try {
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) return items;
+      for (const item of value.items) items.push(item);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
 export async function pdfBitmap(doc, index, width, originalScale = false) {
   const page = await doc.getPage(index + 1),
     unit = page.getViewport({ scale: 1 });

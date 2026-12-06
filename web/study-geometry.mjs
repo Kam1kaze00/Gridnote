@@ -1,4 +1,6 @@
 import { W, H, bounds, corners, overlaps, kind, intersection } from "./engine.mjs";
+import {pdfTextItems} from "./render.mjs";
+
 export function padded([[x, y], [w, h]], d) {
   return [
     [x - d, y - d],
@@ -63,7 +65,7 @@ export async function pdfLines(source, book, n) {
     text = "";
     rects = [];
   };
-  for (const item of (await page.getTextContent()).items) {
+  for (const item of await pdfTextItems(page)) {
     if (typeof item.str !== "string" || !item.transform) continue;
     const [a, b, , , x, y] = item.transform,
       len = Math.hypot(a, b) || 1,

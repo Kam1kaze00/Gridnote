@@ -109,11 +109,20 @@ async function checkClipboard(context, bytes, lines) {
     assert.equal(file.suggestedFilename(), engine === "firefox" ? "Measurements.pdf" : "Measurements - Firefox.pdf");
     const bytes = await readFile(await file.path());
     const text = await page.evaluate(async data => {
-      const {readPDF} = await import("./render.mjs");
+      const {readPDF, pdfTextItems} = await import("./render.mjs");
       const doc = await readPDF(Uint8Array.from(data));
       try {
         const page = await doc.getPage(1);
-        return (await page.getTextContent()).items.map(item => item.str).join("");
+        const prototype = ReadableStream.prototype;
+        const iterator = Object.getOwnPropertyDescriptor(prototype, Symbol.asyncIterator);
+        try {
+          // Reproduce the WKWebView stream API on iPad.
+          Object.defineProperty(prototype, Symbol.asyncIterator, {configurable:true, value:undefined});
+          return (await pdfTextItems(page)).map(item => item.str).join("");
+        } finally {
+          if (iterator) Object.defineProperty(prototype, Symbol.asyncIterator, iterator);
+          else delete prototype[Symbol.asyncIterator];
+        }
       } finally { await doc.destroy(); }
     }, Array.from(bytes));
     for (const phrase of phrases) assert(text.includes(phrase), phrase);

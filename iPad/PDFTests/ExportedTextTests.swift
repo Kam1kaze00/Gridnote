@@ -18,20 +18,18 @@ final class ExportedTextTests: XCTestCase {
         let web = try XCTUnwrap(editor)
         let value = try await web.callAsyncJavaScript("""
             const {blank, inks, H} = await import("./engine.mjs");
-            const {bytes64, makePDF} = await import("./render.mjs");
+            const {bytes64, makePDF, readPDF, pdfTextItems} = await import("./render.mjs");
             const book = blank();
             book.objects = ["Lecture voltage Ω", "שלום עולם", "מהירות 12 m/s"].map((text, page) => ({
               id:crypto.randomUUID(),frame:[[40,page * H + 50],[320,34]],
               content:{text:{_0:text,_1:inks[0],_2:20}}
             }));
-            const {readPDF} = await import("./render.mjs");
             const firefox = await makePDF(book, null, undefined, {firefoxOrder:true});
             const reader = await readPDF(firefox.slice());
             const page = await reader.getPage(3);
-            const selected = (await page.getTextContent()).items.map(item => item.str).join("");
+            const selected = (await pdfTextItems(page)).map(item => item.str).join("");
             await reader.destroy();
             return {apple:bytes64(await makePDF(book, null)), firefox:bytes64(firefox), selected};
-
             """, arguments: [:], in: nil, contentWorld: .page)
         let result = try XCTUnwrap(value as? [String: String])
         XCTAssertEqual(result["selected"], "מהירות 12 m/s")
