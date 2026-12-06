@@ -932,3 +932,9 @@ header .document svg { display: none; }
   header #preview span, header #export span { display: none; }
   header #preview svg, header #export svg { display: block; width: 18px; height: 18px; margin: auto; }
 }
+#reference-panel{position:absolute;right:0;top:0;bottom:0;width:clamp(215px,27%,310px);border-left:1px solid #465052}
+#stage.with-references #view{right:clamp(215px,27%,310px)}
+#selection-corner,#rotation-handle,#rotation-angle{position:absolute;z-index:2;transform:translate(-50%,-50%);background:#24473f;color:#dcfff3;border:1px solid #91cabb;min-width:28px;min-height:27px;padding:0 4px;touch-action:none}
+#rotation-handle{border-radius:50%;cursor:grab}#rotation-angle{border-radius:4px;pointer-events:none;min-height:auto}
+@media(pointer:coarse){#selection-corner,#rotation-handle{min-width:40px;min-height:40px}}
+@media(max-width:650px){#reference-panel{width:100%;height:min(33%,260px);top:0;bottom:auto;border:0;border-bottom:1px solid #465052}#stage.with-references #view{right:0;top:min(33%,260px)}#reference-panel .ref-view{max-height:120px}#reference-panel .ref-rows{max-height:105px}}

@@ -1,3 +1,4 @@
+import {around,center,uprightFrame} from "./rotation.mjs";
 // Notebook measurements are PDF points, with the origin at the top left.
 export const W = (210 * 72) / 25.4,
   H = (297 * 72) / 25.4,
@@ -508,6 +509,7 @@ export function touchesInk(o, a, b, r) {
   );
 }
 export function hit(o, p, r) {
+  if(o.rotation && o.rotationAspect && kind(o)!=="ink"){const f=uprightFrame(o);return contains(o.frame,p,r)&&contains(f,around(p,center(f),-o.rotation),r)}
   return kind(o) === "ink" ? touchesInk(o, p, p, r) : contains(o.frame, p, r);
 }
 function inside(p, poly) {
@@ -536,10 +538,11 @@ export function regionHit(o, poly) {
             : near(p.position, a, b) <= p.radius,
         ),
     );
-  const box = corners(o.frame);
+  const f=uprightFrame(o);
+  const box = o.rotation&&o.rotationAspect?corners(f).map(p=>around(p,center(f),o.rotation)):corners(o.frame);
   return (
     box.some((p) => inside(p, poly)) ||
-    poly.some((p) => contains(o.frame, p)) ||
+    poly.some((p) => hit(o,p,0)) ||
     box.some((p, i) =>
       edges.some(([a, b]) => segments(p, box[(i + 1) % 4], a, b)),
     )
@@ -694,11 +697,30 @@ export function validate(book) {
   if (book.pagePaper != null && (typeof book.pagePaper !== "object" || Array.isArray(book.pagePaper) ||
       Object.keys(book.pagePaper).some(key => !/^(0|[1-9]\d*)$/.test(key) || Number(key) >= 100000)))
     throw Error("Invalid paper page number.");
+  if(book.referenceShelf!=null){
+    const shelf=book.referenceShelf,roots=new Set(),seen=new Set();
+    if(!Array.isArray(shelf.items))throw Error("Invalid reference shelf.");
+    for(const item of shelf.items){
+      if(!item||typeof item.id!=="string"||!item.id||seen.has(item.id)||typeof item.name!=="string"||
+        !Number.isInteger(item.turns??0)||(item.turns??0)<0||(item.turns??0)>3||
+        !Number.isInteger(item.zoom??100)||(item.zoom??100)<50||(item.zoom??100)>250)throw Error("Invalid reference photo.");
+      seen.add(item.id);
+      if(item.parent!=null){
+        if(!roots.has(item.parent)||item.png!=null||!Array.isArray(item.crop)||item.crop.length!==4||
+          !item.crop.every(Number.isSafeInteger)||item.crop.some(n=>n<0)||!item.crop[2]||!item.crop[3])throw Error("Invalid reference clip.");
+      }else{
+        if(typeof item.png!=="string"||!item.png.length||item.crop!=null)throw Error("Missing original reference photo.");
+        roots.add(item.id);
+      }
+    }
+    if(shelf.active!=null&&!seen.has(shelf.active))throw Error("Unknown reference photo.");
+  }
   const ids = new Set();
   for (const o of book.objects) {
     if (!o || !checkFrame(o.frame) || (o.layoutFrame != null && !checkFrame(o.layoutFrame)) ||
         typeof o.id !== "string" || !o.id || ids.has(o.id) || !o.content || Object.keys(o.content).length !== 1)
       throw Error("Invalid notebook object.");
+    if(!Number.isFinite(o.rotation??0)||Math.abs(o.rotation??0)>180||!Number.isFinite(o.rotationAspect??1)||(o.rotationAspect??1)<=0)throw Error("Invalid rotation.");
     ids.add(o.id);
     const k = kind(o),
       d = o.content[k];

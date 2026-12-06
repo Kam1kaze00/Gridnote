@@ -29,6 +29,31 @@ final class NotebookUITests: XCTestCase {
         XCTAssertTrue(saved.waitForExistence(timeout: 15))
         let preview = app.buttons["Preview PDF"].firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 15))
+        let refButton = app.buttons["Reference photos"].firstMatch
+        refButton.tap()
+        XCTAssertTrue(app.buttons["Add photos…"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["Hide references"].firstMatch.tap()
+        // Select the worksheet photo in the bundled disposable example.
+        app.buttons["Selector"].firstMatch.tap()
+        let paper = app.descendants(matching: .any).matching(NSPredicate(format:"label == %@", "Notebook paper")).firstMatch
+        XCTAssertTrue(paper.waitForExistence(timeout: 12))
+        let p = paper.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx:paper.frame.width*0.28,dy:paper.frame.width*0.17))
+        p.tap()
+        let corner = app.buttons["Selection actions"].firstMatch
+        if !corner.waitForExistence(timeout: 2) { p.tap() }
+        XCTAssertTrue(corner.waitForExistence(timeout: 10),app.debugDescription)
+        let turn = app.buttons["Rotate selection"].firstMatch
+        XCTAssertTrue(turn.exists)
+        turn.tap()
+        app.buttons["+90°"].firstMatch.tap()
+        corner.tap()
+        app.buttons["Keep as reference"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Page selection"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["Clip"].firstMatch.tap()
+        let batch = app.descendants(matching:.any).matching(NSPredicate(format:"label == %@", "Keep clipping this photo")).firstMatch
+        XCTAssertTrue(batch.waitForExistence(timeout: 8))
+        app.buttons["Done"].firstMatch.tap()
+        app.buttons["Hide references"].firstMatch.tap()
         // The normal file import, notebook database, PDF worker and system export
         // should all work using the resources in the installed app.
         preview.tap()

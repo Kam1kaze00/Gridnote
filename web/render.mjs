@@ -1,3 +1,4 @@
+import {center,uprightFrame} from "./rotation.mjs";
 import {grainReady, grainIndex, grainPattern, printGrain} from "./writer-grain.mjs";
 import {inkLayers, graphitePattern, graphitePDFFill} from "./ink-materials.mjs";
 import {
@@ -160,6 +161,12 @@ export function paintFootprint(ctx, paths, color, flow = 1) {
   } else ctx.fill(paths.body);
 }
 export function paintObject(ctx, o, onReady) {
+  if(o.rotation && o.rotationAspect && kind(o)!=="ink"){
+    const f=uprightFrame(o), [cx,cy]=center(f);
+    ctx.save();ctx.beginPath();ctx.rect(...o.frame[0],...o.frame[1]);ctx.clip();
+    ctx.translate(cx,cy);ctx.rotate(o.rotation*Math.PI/180);ctx.translate(-cx,-cy);
+    paintObject(ctx,{...o,rotation:0,frame:f,layoutFrame:null},onReady);ctx.restore();return;
+  }
   const [[x, y], [w, h]] = o.frame;
   if (o.table || o.codeStyle != null) {
     paintBlock(ctx, o);
@@ -337,7 +344,7 @@ export async function makePDF(book, source, progress) {
           else if (core) page.drawSvgPath(core, {...options, opacity: inkLayers(o.inkNib?.tip, o.inkNib?.finish, o.inkNib?.materialVersion)[1] * (o.opacity ?? 1)});
         }
         if (o.layoutFrame) page.pushOperators(lib.popGraphicsState());
-      } else if (kind(o) === "image") {
+      } else if (kind(o) === "image" && !o.rotation) {
         let img = pngs.get(o.id);
         if (!img) {
           img = await doc.embedPng(from64(o.content.image._0));
@@ -358,6 +365,7 @@ export async function makePDF(book, source, progress) {
         });
         page.pushOperators(lib.popGraphicsState());
       } else {
+        if (kind(o)==="image") await imageOf(o).promise;
         const img = await raster(
           (ctx) => {
             ctx.translate(-x, -y);

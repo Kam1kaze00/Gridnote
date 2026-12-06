@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data: blob:">
+<link rel="stylesheet" href="reference.css"><style>html,body{margin:0;min-height:100%;background:#20282e}#dock{height:100vh}</style><title>References</title>
+<body><aside id="dock" aria-label="References" tabindex="-1"></aside><script src="reference.js"></script><script>
+let documentID="",known=new Set();
+const send=(type,fields={})=>webkit.messageHandlers.reference.postMessage({type,id:documentID,...fields});
+const shelf=GridnoteReferences.mount(document.getElementById("dock"),{
+  change(id,s){if(id!==documentID)return;const items=s.items.map(o=>{if(!o.png||!known.has(o.id))return o;const {png,...rest}=o;return rest});send("change",{value:{...s,items}});known=new Set(s.items.map(o=>o.id))},
+  visibility(){},insert(png){send("insert",{png})},pick(){send("pick")}
+});
+function restoreReference(id,s){documentID=id;known=new Set(s.items.map(o=>o.id));shelf.set(id,s)}
+</script></body></html>

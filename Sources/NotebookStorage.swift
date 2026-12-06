@@ -118,7 +118,7 @@ final class NotebookStorage {
       [f.origin.x, f.origin.y, f.size.width, f.size.height].allSatisfy(coordinate)
         && f.size.width > 0 && f.size.height > 0 && f.maxY < limit
     }
-    guard (1...100000).contains(notebook.minimumPages ?? 1), notebook.sourcePages >= 0,
+    guard notebook.referenceShelf?.valid ?? true, (1...100000).contains(notebook.minimumPages ?? 1), notebook.sourcePages >= 0,
       notebook.sourcePages <= 100_000,
       notebook.sourcePageMap.map({
         $0.count == notebook.sourcePages && $0.allSatisfy({ (-1..<100_000).contains($0) })
@@ -126,7 +126,7 @@ final class NotebookStorage {
       (notebook.pagePaper ?? [:]).keys.allSatisfy({ (0..<100_000).contains($0) }),
       Set(notebook.objects.map(\.id)).count == notebook.objects.count,
       notebook.objects.allSatisfy({ object in
-        guard validFrame(object.frame), object.layoutFrame.map(validFrame) ?? true else { return false }
+        guard (-180...180).contains(object.rotation ?? 0), (object.rotationAspect ?? 1)>0, (object.rotationAspect ?? 1).isFinite, validFrame(object.frame), object.layoutFrame.map(validFrame) ?? true else { return false }
         if case .ink(let points, _) = object.content {
           return !points.isEmpty && points.allSatisfy {
             coordinate($0.position.x) && coordinate($0.position.y) && coordinate($0.radius) && $0.radius > 0

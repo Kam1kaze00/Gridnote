@@ -1,3 +1,4 @@
+import {around,center,uprightFrame,turned,dragAngle,normalAngle} from "./rotation.mjs";
 import { imageSize, initialImageSize } from "./image-size.mjs";
 import { releaseLookup, updatePanel } from "./updates.mjs";
 import { pageSidebar } from "./pages.mjs";
@@ -85,7 +86,7 @@ import {
   makePDF,
   from64,
   bytes64,
-  resetImageCache,
+  resetImageCache, imageOf,
 } from "./render.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -218,7 +219,7 @@ function updateStatus() {
 }
 function snapshot() {
   // Move, resize and erase previews become edits only on release.
-  let s = gesture?.before ? { ...book, objects: gesture.before } : book;
+  let s = rotationDrag?.changed ? {...book,objects:rotationDrag.before} : gesture?.before ? { ...book, objects: gesture.before } : book;
   if (editing?.parent) {
     const cells = [...editing.parent.table.cells];
     cells[editing.cell] = editor.value;
@@ -390,7 +391,7 @@ function stepHistory(direction) {
   if (!entry) return;
   if (entry.document) {
     to.push({ document: book, label: entry.label, order: trackPageOrder(entry.order, pageCount(book)) });
-    book = { ...entry.document, revision: book.revision };
+    book = { ...entry.document, referenceShelf:book.referenceShelf, revision: book.revision };
     pdfCache.clear();
     recordView();
   } else if (entry.paper) {
@@ -403,7 +404,7 @@ function stepHistory(direction) {
     to.push({ objects: book.objects, label: entry.label });
     book = { ...book, objects: entry.objects };
   }
-  selection.clear();
+  selection.clear();referenceRegion=null;
   touchSave();
   resize();
   refresh();
@@ -423,6 +424,7 @@ async function finishOutgoingNotebook() {
   // A picker or paste belongs to the notebook where the files were accepted.
   // The old page stays editable until both its imports and its last edit are saved.
   do {
+    await references.settled();
     if (pendingImageImports.size) await Promise.allSettled(pendingImageImports);
     finishText();
     finishGesture();
@@ -450,6 +452,7 @@ async function openBook(next, name, { state, storedRevision = null, recovered = 
   pdfCache.clear();
   resetImageCache();
   book = next;
+  referenceRegion=null; rotationDrag=null;references.set(book.id,book.referenceShelf);referenceVisibility(!!book.referenceShelf?.open);
   pagesOpening = null;
   const spot = state?.writingSpot;
   writingSpot = spot && Number.isFinite(spot.zoom) && spot.zoom >= 1 && spot.zoom <= 4 &&
@@ -786,6 +789,7 @@ function paintLiveInk(g) {
 function paint() {
   paintFrame = 0;
   if (!book || !sheet.width) return;
+  positionSelectionActions();
   const r = sheet.width / Math.max(1, view.clientWidth),
     s = r * scale,
     left = view.scrollLeft / scale,
@@ -1123,6 +1127,7 @@ function regionPolygon() {
     : g.points;
 }
 function begin(p, e) {
+  referenceRegion=null;
   const item = studyItems.find((i) => contains(i.frame, p, 2 / scale));
   if (item) {
     openPop($("solve"), "study", "Solve", () => studyContent(pop, item));
@@ -1509,6 +1514,7 @@ function finishGesture(p) {
       poly = regionPolygon();
     const isTap =
       dist(g.start, end) < 4 / scale && g.points.length < 3;
+    if(!g.erase&&!isTap)referenceRegion=groupRect(poly.map(p=>({frame:[p,[0,0]]})));
     const eligible = (o) => (g.erase ? kind(o) === "ink" : inFilter(o));
     const hits = isTap
       ? [...book.objects]
@@ -3215,8 +3221,13 @@ function fitSelectedImage() {
     "Fit image to page",
   );
 }
-function selectionMenu() {
-  openPop($("selection"), "selection", "Selection", () => {
+function selectionMenu(anchor = $("selection")) {
+  if(!(anchor instanceof Element))anchor=$("selection");
+  openPop(anchor, "selection", "Selection", () => {
+    menuAction("Keep as reference", captureReference, !!referenceRegion||selection.size>0);
+    if(selection.size)menuAction("Layer order",()=>layerMenu(anchor));
+    const image=selected()[0];
+    if(selection.size===1&&kind(image)==="image")menuAction(image.originalImage?"Restore paper background":"Remove paper background",()=>changeBackground(image));
     menuAction("Copy", copyFromMenu);
     menuAction(
       "Paste copy",
@@ -3816,3 +3827,81 @@ async function prepareOffline() {
 prepareOffline();
 // One metadata request per launch. A failed check leaves the writing interface alone.
 if (installedVersion !== "development" && navigator.onLine) lookupRelease().catch(() => {});
+
+// References are part of the editable notebook; only Add to page puts one in a PDF.
+const referencePanel=$("reference-panel"),turnHandle=$("rotation-handle"),cornerAction=$("selection-corner"),angleBadge=$("rotation-angle");
+let referenceRegion=null,rotationDrag=null;
+function referenceVisibility(open){
+  referencePanel.hidden=!open;$("stage").classList.toggle("with-references",open);
+  $("references").setAttribute("aria-expanded",String(open));
+}
+const references=GridnoteReferences.mount(referencePanel,{
+  change(id,value){if(book?.id===id){book={...book,referenceShelf:value};touchSave()}},
+  visibility:referenceVisibility,focus:()=>sheet.focus({preventScroll:true}),
+  insert(data,w,h){placeImage({id:uid(),frame:[[0,0],[w,h]],content:{image:{_0:data}}},[view.scrollLeft/scale+2*G,view.scrollTop/scale+2*G],currentPage());sheet.focus({preventScroll:true})}
+});
+$("references").onclick=()=>{finishText();closePop();references.open(referencePanel.hidden);(referencePanel.hidden?sheet:referencePanel).focus({preventScroll:true})};
+function positionSelectionActions(){
+  const items=effective()==="selector"&&!editing?selected():[],region=effective()==="selector"&&!editing?referenceRegion:null;
+  const f=region||groupRect(items),visible=!!f&&(!gesture||rotationDrag);
+  cornerAction.hidden=!visible;turnHandle.hidden=!visible||items.length!==1||!!region;
+  angleBadge.hidden=!rotationDrag?.changed;if(!visible)return;
+  const [[x,y],[w,h]]=f,scrollX=view.scrollLeft,scrollY=view.scrollTop;
+  if((x+w)*scale<scrollX||x*scale>scrollX+view.clientWidth||(y+h)*scale<scrollY||y*scale>scrollY+view.clientHeight){cornerAction.hidden=turnHandle.hidden=angleBadge.hidden=true;return}
+  const pos=(el,px,py)=>{el.style.left=clamp(px,scrollX+21,Math.max(scrollX+21,scrollX+view.clientWidth-21))+"px";el.style.top=clamp(py,scrollY+19,Math.max(scrollY+19,scrollY+view.clientHeight-20))+"px"};
+  pos(cornerAction,(x+w)*scale+16,y*scale-19);
+  if(!turnHandle.hidden){const o=items[0],base=uprightFrame(o),p=center(f),a=(o.rotation||0)*Math.PI/180,reach=base[1][1]*scale/2+25;
+    let hx=p[0]*scale+Math.sin(a)*reach,hy=p[1]*scale-Math.cos(a)*reach;
+    if(Math.hypot(hx-parseFloat(cornerAction.style.left),hy-parseFloat(cornerAction.style.top))<42){hx=p[0]*scale-Math.sin(a)*reach;hy=p[1]*scale+Math.cos(a)*reach}
+    pos(turnHandle,hx,hy);if(!angleBadge.hidden){pos(angleBadge,p[0]*scale,p[1]*scale);angleBadge.value=(o.rotation||0)+"°"}
+  }
+}
+cornerAction.onclick=()=>selectionMenu(cornerAction);
+async function captureReference(){
+  const doc=book.id,region=referenceRegion,items=region?book.objects:selected(),f=region||groupRect(items);if(!f)return;
+  const [[x,y],[w,h]]=f;if(w<=0||h<=0)return;
+  const factor=Math.min(3,4096/Math.max(w,h)),c=document.createElement("canvas");
+  c.width=Math.max(1,Math.ceil(w*factor));c.height=Math.max(1,Math.ceil(h*factor));const g=c.getContext("2d");
+  g.scale(c.width/w,c.height/h);g.translate(-x,-y);
+  if(region)for(let p=Math.max(0,Math.floor(y/H));p<Math.ceil((y+h)/H);p++){
+    const index=sourceIndex(book,p);
+    if(index==null)paintPaper(g,p,paper(book,p));else{const bmp=await pdfBitmap(source,index,1500,book.originalPDFScale);if(book.id!==doc)return;drawPDFImage(g,bmp,p)}
+  }
+  for(const o of items.filter(o=>overlaps(o.frame,f))){if(kind(o)==="image")await imageOf(o).promise;paintObject(g,o)}
+  if(book.id===doc)references.addPNG(c.toDataURL("image/png").split(",")[1],region?"Page "+(Math.floor(y/H)+1)+" clip":"Page selection");
+}
+async function changeBackground(image){
+  const doc=book.id,old=image.content.image._0,data=image.originalImage||await GridnoteReferences.clearPaper(old);
+  if(doc!==book.id||!book.objects.includes(image))return;
+  setObjects(book.objects.map(o=>o!==image?o:{...o,originalImage:image.originalImage?null:old,content:{image:{_0:data}}}),"Change paper background");
+}
+function layerMenu(anchor){
+  openPop(anchor,"layers","Layer order · front first",()=>{
+    const area=groupRect(selected());if(!area)return;
+    const list=book.objects.filter(o=>overlaps(o.frame,area)).reverse();
+    for(const [i,o] of list.entries()){
+      const row=$el("div");row.className="ref-title";const label=o.table?"Table":kind(o)==="image"?"Photo":kind(o)==="ink"?"Handwriting":o.content.text._0.slice(0,38)||"Text";
+      row.append($el("strong",label));for(const [delta,mark] of [[-1,"↑"],[1,"↓"]]){
+        const other=list[i+delta],b=button(mark,()=>{const next=[...book.objects],at=next.indexOf(o),to=next.indexOf(other);next.splice(at,1);next.splice(to,0,o);setObjects(next,"Change layer order");layerMenu(anchor)});
+        b.disabled=!other;b.setAttribute("aria-label","Move "+label+(delta<0?" forward":" backward"));row.append(b)
+      }pop.append(row)
+    }
+  })
+}
+function rotateMenu(){
+  const o=selected()[0];if(!o)return;
+  openPop(turnHandle,"angle","Rotation",()=>{const line=$el("div");line.className="ref-title";
+    const input=document.createElement("input");input.type="number";input.min=-180;input.max=180;input.value=o.rotation||0;input.setAttribute("aria-label","Angle in degrees");input.style.width="6em";
+    const commit=n=>{if(!Number.isFinite(n))return;setObjects(book.objects.map(i=>i.id===o.id?turned(i,n):i),"Rotate");closePop()};
+    line.append(button("−90°",()=>commit((o.rotation||0)-90)),input,button("+90°",()=>commit((o.rotation||0)+90)),button("Done",()=>commit(input.valueAsNumber)));input.onkeydown=e=>{if(e.key==="Enter"){e.stopPropagation();commit(input.valueAsNumber)}};pop.append(line)})
+}
+function bearing(e,o){const p=point(e),c=center(o.frame);return Math.atan2(p[1]-c[1],p[0]-c[0])*180/Math.PI}
+turnHandle.onpointerdown=e=>{if(e.button||rotationDrag)return;const o=selected()[0];if(!o)return;e.preventDefault();closePop();turnHandle.setPointerCapture(e.pointerId);rotationDrag={id:e.pointerId,doc:book.id,o,before:book.objects,start:bearing(e,o),x:e.clientX,y:e.clientY,changed:false}};
+function rotateMove(e){const d=rotationDrag;if(!d||d.id!==e.pointerId||book.id!==d.doc)return;if(!d.changed&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<3)return;
+  d.changed=true;const n=dragAngle((d.o.rotation||0)+bearing(e,d.o)-d.start,e.shiftKey);book={...book,objects:d.before.map(o=>o===d.o?turned(o,n):o)};draw()}
+turnHandle.onpointermove=rotateMove;
+turnHandle.onpointerup=e=>{const d=rotationDrag;if(!d||e.pointerId!==d.id)return;rotateMove(e);rotationDrag=null;if(d.changed)setObjects(book.objects,"Rotate",d.before);else rotateMenu();draw()};
+function cancelTurn(){if(rotationDrag){book={...book,objects:rotationDrag.before};rotationDrag=null;draw()}}
+turnHandle.onpointercancel=cancelTurn;window.addEventListener("blur",cancelTurn);
+turnHandle.onclick=e=>{if(e.detail===0)rotateMenu()};
+turnHandle.onkeydown=e=>{if(!["ArrowLeft","ArrowRight","Escape"].includes(e.key))return;e.stopPropagation();e.preventDefault();if(e.key==="Escape"){cancelTurn();return}const o=selected()[0];if(o)setObjects(book.objects.map(i=>i===o?turned(i,(i.rotation||0)+(e.key==="ArrowLeft"?-1:1)*(e.shiftKey?15:1)):i),"Rotate")};

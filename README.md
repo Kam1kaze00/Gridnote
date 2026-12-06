@@ -6,6 +6,8 @@ Paste an exercise, work through it with a pen, and share the finished pages as a
 
 ![The Mac notebook with a handwritten solution and a velocity–time graph](docs/images/notebook.png)
 
+Keep a worksheet in **Reference photos** while you write. Clip several formulas from one photo, rotate or reorder them, and add just the parts you want to the page. On the page, drag the round selection handle to rotate an object or use its corner menu to arrange layers and remove a photo’s paper background.
+
 ## Get started
 
 | Device | How to open Gridnote |

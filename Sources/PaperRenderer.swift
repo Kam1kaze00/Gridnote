@@ -62,7 +62,8 @@ final class PaperRenderer {
 
   private final class ImageBox {
     let image: CGImage
-    init(_ image: CGImage) { self.image = image }
+    let data: Data
+    init(_ image: CGImage,_ data:Data) { self.image = image;self.data=data }
   }
 
   init(pdfData: Data? = nil) {
@@ -138,6 +139,13 @@ final class PaperRenderer {
   }
 
   func draw(_ object: NoteObject, context: CGContext) {
+    if let angle=object.rotation, angle != 0, object.rotationAspect != nil {
+      let f=object.uprightFrame
+      context.saveGState();context.clip(to:object.frame)
+      context.translateBy(x:f.midX,y:f.midY);context.rotate(by:angle * .pi / 180);context.translateBy(x:-f.midX,y:-f.midY)
+      var upright=object;upright.frame=f;upright.layoutFrame=nil;upright.rotation=nil
+      draw(upright,context:context);context.restoreGState();return
+    }
     switch object.content {
     case .ink(let points, let ink):
       let key = object.id as NSUUID
@@ -160,10 +168,11 @@ final class PaperRenderer {
       path.paint(color: ink, flow: object.opacity ?? 1, context: context)
     case .image(let data):
       let key = object.id as NSUUID
-      let cached = images.object(forKey: key)?.image
+      let entry = images.object(forKey: key)
+      let cached = entry?.data == data ? entry?.image : nil
       guard let image = cached ?? Self.decode(data) else { return }
       if cached == nil {
-        images.setObject(ImageBox(image), forKey: key, cost: image.bytesPerRow * image.height)
+        images.setObject(ImageBox(image,data), forKey: key, cost: image.bytesPerRow * image.height)
       }
       context.saveGState()
       let layout = object.layoutFrame ?? object.frame

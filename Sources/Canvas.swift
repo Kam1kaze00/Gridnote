@@ -429,6 +429,15 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
   var active = false
   var notebook = Notebook()
   var renderer = PaperRenderer()
+  var pinReference: ((Data,String)->Void)?
+  var cleanReference: ((NoteObject)->Void)?
+  private var referenceRegion: CGRect?
+  private let selectionCorner = NSButton()
+  private let rotationHandle = SelectionTurnButton()
+  private var rotationStart: (object:NoteObject, before:[NoteObject], point:CGPoint, changed:Bool)?
+  private var anglePopover: NSPopover?
+  private var angleField: NSTextField?
+
   var didEdit: (() -> Void)?
   var pageOrderChanged: (([Int?], Int) -> Void)?
   var positionDidChange: (() -> Void)?
@@ -551,6 +560,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
     self.clipboard = clipboard
     self.preferences = preferences
     super.init(frame: CGRect(origin: .zero, size: paperSize))
+    configureSelectionButtons()
     history.groupsByEvent = false
     history.levelsOfUndo = 100
     registerForDraggedTypes([.fileURL, .png, .tiff])
@@ -570,6 +580,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
     finishText()
     active = true
     studyProblems = []
+    referenceRegion=nil;rotationStart=nil;anglePopover?.close()
     notebook = value
     renderer = PaperRenderer(pdfData: value.sourcePDF)
     history.removeAllActions()
@@ -631,6 +642,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
   }
 
   func refreshTool() {
+    referenceRegion=nil;updateSelectionButtons()
     positionDidChange?()
     window?.invalidateCursorRects(for: self)
     updateCodeButton()
@@ -661,6 +673,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
   }
 
   override func draw(_ dirtyRect: NSRect) {
+    updateSelectionButtons()
     guard active, let context = NSGraphicsContext.current?.cgContext else { return }
     let first = max(0, Int(floor(dirtyRect.minY / paperSize.height)))
     let last = min(pageCount - 1, Int(floor(dirtyRect.maxY / paperSize.height)))
@@ -880,6 +893,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
       onStudyPick?(problem)
       return
     }
+    referenceRegion=nil
     gestureOrigin = point
     switch effectiveTool {
     case .insertSpace:
@@ -1345,9 +1359,11 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
       included($0) && polygonSelects($0, polygon: polygon, bounds: bounds)
     }
     setSelection(originalSelection.union(hits.map(\.id)))
+    referenceRegion=bounds;needsDisplay=true
   }
 
   func setSelection(_ ids: Set<UUID>) {
+    referenceRegion=nil
     if let bounds = selectedBounds { invalidate(bounds, padding: selectionPadding + 8) }
     selection = ids
     formatCell = nil
@@ -1436,6 +1452,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
     history.setActionName(name)
     if group { history.endUndoGrouping() }
     notebook = next
+    notebook.referenceShelf = previous.referenceShelf
     notebook.revision = previous.revision + 1
     setSelection([])
     needsDisplay = true
@@ -1791,6 +1808,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
 
   var saveSnapshot: Notebook {
     var copy = notebook
+    if let turn=rotationStart {copy.objects=turn.before}
     if let cellEdit, let editing,
       let i = copy.objects.firstIndex(where: { $0.id == cellEdit.object.id })
     {
@@ -2124,5 +2142,128 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
       setSelection([])
     default: super.keyDown(with: event)
     }
+  }
+}
+
+extension NoteCanvas {
+  func setReferences(_ value: ReferenceShelf) {
+    guard notebook.referenceShelf != value else{return}
+    notebook.referenceShelf=value;notebook.revision += 1;didEdit?()
+  }
+  func addReferenceToPage(_ data: Data) {
+    _ = importImage(data, at: insertionOrigin)
+  }
+  func replacePaper(_ original:NoteObject,with data:Data,restore:Bool){
+    guard let i=notebook.objects.firstIndex(of:original),case .image(let old)=original.content else{return}
+    var list=notebook.objects;list[i].originalImage=restore ? nil : old;list[i].content = .image(data)
+    didChange(from:notebook.objects,to:list,name:restore ? "Restore Paper Background" : "Remove Paper Background")
+  }
+  func selectionSnapshot() -> Data? {
+    guard let f=referenceRegion ?? selectedBounds,f.width>0,f.height>0 else{return nil}
+    let factor=min(3,4096/max(f.width,f.height)),w=max(1,Int(ceil(f.width*factor))),h=max(1,Int(ceil(f.height*factor)))
+    guard let c=CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else{return nil}
+    c.scaleBy(x:CGFloat(w)/f.width,y:-CGFloat(h)/f.height);c.translateBy(x:-f.minX,y:-f.maxY)
+    if referenceRegion != nil {
+      let first=max(0,Int(floor(f.minY/paperSize.height))),end=max(first+1,Int(ceil(f.maxY/paperSize.height)))
+      for p in first..<end { renderer.draw(page:p,design:notebook.paper(on:p),sourceIndex:notebook.sourceIndex(on:p),originalScale:notebook.originalPDFScale==true,context:c) }
+    }
+    for o in notebook.objects where (referenceRegion != nil || selection.contains(o.id)) && f.intersects(o.frame){renderer.draw(o,context:c)}
+    return c.makeImage().flatMap{NSBitmapImageRep(cgImage:$0).representation(using:.png,properties:[:])}
+  }
+  private func configureSelectionButtons(){
+    for (b,label,symbol) in [(selectionCorner,"Selection actions","ellipsis"),(rotationHandle,"Rotate selection","arrow.clockwise")] {
+      b.image=NSImage(systemSymbolName:symbol,accessibilityDescription:label);b.setAccessibilityLabel(label);b.bezelStyle = .regularSquare
+      b.isBordered=false;b.wantsLayer=true;b.layer?.backgroundColor=NSColor(srgbRed:0.13,green:0.28,blue:0.25,alpha:1).cgColor;b.contentTintColor = .white;b.isHidden=true;addSubview(b)
+    }
+    selectionCorner.target=self;selectionCorner.action = #selector(cornerMenu(_:))
+    rotationHandle.toolTip="Drag to rotate. Click for an exact angle."
+    rotationHandle.begin={ [weak self] e in
+      guard let self,let o=self.selectedObject else{return}
+      self.rotationStart=(o,self.notebook.objects,self.convert(e.locationInWindow,from:nil),false)
+    }
+    rotationHandle.move={ [weak self] e in self?.dragRotation(e) }
+    rotationHandle.end={ [weak self] e in
+      guard let self, self.rotationStart != nil else{return}
+      self.dragRotation(e)
+      guard let start=self.rotationStart else{return};self.rotationStart=nil;self.needsDisplay=true
+      if start.changed {self.didChange(from:start.before,to:self.notebook.objects,name:"Rotate Selection")}else{self.showExactAngle()}
+    }
+    rotationHandle.exact={ [weak self] in self?.showExactAngle() }
+  }
+  private func dragRotation(_ event:NSEvent){
+    guard let source=rotationStart,let i=source.before.firstIndex(where:{$0.id==source.object.id}) else{return}
+    let p=convert(event.locationInWindow,from:nil),f=source.object.frame
+    if !source.changed && p.distance(to:source.point)*scale<3{return}
+    func angle(_ p:CGPoint)->CGFloat { atan2(p.y-f.midY,p.x-f.midX)*180 / .pi }
+    let raw=angle(p)-angle(source.point)+(source.object.rotation ?? 0),snap=(raw/90).rounded()*90
+    let value=event.modifierFlags.contains(.shift) ? (raw/15).rounded()*15 : abs(raw-snap)<=2 ? snap : raw
+    notebook.objects[i]=source.object.rotated(to:value);rotationStart?.changed=true;needsDisplay=true
+  }
+  private func updateSelectionButtons(){
+    let show=active && effectiveTool == .selector && editing==nil
+    guard show,let f=referenceRegion ?? selectedBounds,visibleRect.intersects(f) else{selectionCorner.isHidden=true;rotationHandle.isHidden=true;return}
+    let k=max(0.1,scale),v=visibleRect
+    func place(_ b:NSButton,_ x:CGFloat,_ y:CGFloat,_ w:CGFloat){
+      let size=CGSize(width:w/k,height:24/k)
+      let pos=CGPoint(x:max(v.minX,min(v.maxX-size.width,x-size.width/2)),y:max(v.minY,min(v.maxY-size.height,y-size.height/2)))
+      let rect=CGRect(origin:pos,size:size);if b.frame != rect {b.frame=rect}
+      b.layer?.cornerRadius=b===rotationHandle ? 12/k : 5/k;b.isHidden=false
+    }
+    place(selectionCorner,f.maxX+15/k,f.minY-18/k,30)
+    if referenceRegion==nil,let o=selectedObject{
+      let a=(o.rotation ?? 0) * .pi / 180,reach=o.uprightFrame.height/2+22/k
+      var x=f.midX+sin(a)*reach,y=f.midY-cos(a)*reach
+      if hypot(x-selectionCorner.frame.midX,y-selectionCorner.frame.midY)<32/k{x=f.midX-sin(a)*reach;y=f.midY+cos(a)*reach}
+      place(rotationHandle,x,y,24)
+      if rotationStart?.changed==true{
+        let label=NSAttributedString(string:"\(Int(o.rotation ?? 0))°",attributes:[.font:NSFont.systemFont(ofSize:12/k),.foregroundColor:NSColor.white,.backgroundColor:NSColor.darkGray])
+        if NSGraphicsContext.current != nil {label.draw(at:CGPoint(x:f.midX,y:f.midY))}
+      }
+    }else{rotationHandle.isHidden=true}
+  }
+  @objc private func cornerMenu(_ sender:NSButton){
+    let menu=NSMenu()
+    func add(_ label:String,_ action:Selector){let item=menu.addItem(withTitle:label,action:action,keyEquivalent:"");item.target=self}
+    add("Keep as Reference",#selector(pinSelection(_:)))
+    if let f=selectedBounds{
+      let layer=NSMenu();let objects=notebook.objects.filter{$0.frame.intersects(f)}.reversed()
+      for o in objects {
+        let title:String
+        switch o.content{case .image:title="Photo";case .ink:title="Handwriting";case .text(let text,_,_):title=o.table==nil ? String(text.prefix(38)) : "Table"}
+        let row=NSMenuItem(title:title,action:nil,keyEquivalent:""),moves=NSMenu()
+        for (delta,title) in [(1,"Move Forward"),(-1,"Move Backward")] {
+          let b=moves.addItem(withTitle:title,action:#selector(moveLayer(_:)),keyEquivalent:"")
+          b.target=self;b.representedObject=o.id;b.tag=delta;b.isEnabled=neighbor(of:o,direction:delta,in:f) != nil
+        }
+        moves.autoenablesItems=false;row.submenu=moves;row.state=selection.contains(o.id) ? .on : .off;layer.addItem(row)
+      }
+      menu.addItem(withTitle:"Layer Order",action:nil,keyEquivalent:"").submenu=layer
+      if let o=selectedObject,case .image=o.content{add(o.originalImage==nil ? "Remove Paper Background" : "Restore Paper Background",#selector(backgroundSelection(_:)))}
+      add("Copy",#selector(copy(_:)));add("Delete Selection",#selector(delete(_:)))
+    }
+    menu.popUp(positioning:nil,at:CGPoint(x:0,y:sender.bounds.maxY),in:sender)
+  }
+  private func neighbor(of o:NoteObject,direction:Int,in f:CGRect)->Int?{
+    let peers=notebook.objects.indices.filter{notebook.objects[$0].frame.intersects(f)}
+    guard let idx=peers.firstIndex(where:{notebook.objects[$0].id==o.id}),peers.indices.contains(idx+direction) else{return nil}
+    return peers[idx+direction]
+  }
+  @objc private func moveLayer(_ sender:NSMenuItem){
+    guard let id=sender.representedObject as? UUID,let f=selectedBounds,let i=notebook.objects.firstIndex(where:{$0.id==id}),let j=neighbor(of:notebook.objects[i],direction:sender.tag,in:f) else{return}
+    var list=notebook.objects;let o=list.remove(at:i);list.insert(o,at:j);didChange(from:notebook.objects,to:list,name:"Change Layer Order")
+  }
+  @objc private func pinSelection(_ sender:Any?){if let data=selectionSnapshot(){pinReference?(data,referenceRegion==nil ? "Page selection" : "Page clip")}}
+  @objc private func backgroundSelection(_ sender:Any?){if let o=selectedObject{cleanReference?(o)}}
+  private func showExactAngle(){
+    guard let o=selectedObject else{return}
+    let pane=NSViewController(),field=NSTextField(string:"\(Int(o.rotation ?? 0))"),done=NSButton(title:"Done",target:self,action:#selector(applyAngle(_:)))
+    let row=NSStackView(views:[NSTextField(labelWithString:"Angle (°)"),field,done]);row.spacing=8;row.edgeInsets=NSEdgeInsets(top:8,left:10,bottom:8,right:10)
+    field.widthAnchor.constraint(equalToConstant:58).isActive=true;field.setAccessibilityLabel("Angle in degrees");field.target=self;field.action = #selector(applyAngle(_:))
+    pane.view=row;let pop=NSPopover();pop.behavior = .transient;pop.contentViewController=pane;pop.contentSize=row.fittingSize
+    anglePopover=pop;angleField=field;pop.show(relativeTo:rotationHandle.bounds,of:rotationHandle,preferredEdge:.maxY);field.selectText(nil)
+  }
+  @objc private func applyAngle(_ sender:Any?){
+    guard let o=selectedObject,let value=Double(angleField?.stringValue ?? ""),value.isFinite else{return}
+    didChange(from:notebook.objects,to:notebook.objects.map{$0.id==o.id ? o.rotated(to:value) : $0},name:"Rotate Selection");anglePopover?.close()
   }
 }
