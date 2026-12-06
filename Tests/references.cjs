@@ -25,7 +25,22 @@ async function checkDivider(p) {
   await p.setViewportSize({width:390,height:844});
   await p.waitForFunction(() => document.getElementById("reference-divider").getAttribute("aria-orientation")==="horizontal");
   const small = await height();
+  await p.click("#page");
+  const insert = p.getByRole("button", {name:"Insert page after"});
+  async function pagesReachable() {
+    const shelf = await panel.boundingBox(), pages = await p.locator("#pages-panel").boundingBox();
+    assert(Math.abs(pages.y - shelf.y - shelf.height) <= 1, "Pages starts below References in split view");
+    assert(await insert.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }), "the page action receives a tap");
+  }
+  await pagesReachable();
+  await insert.click();
+  await p.getByRole("button", {name:"Go to page 2",exact:true}).waitFor();
   await drag(0,60);
+  await pagesReachable();
+  await p.click("#page");
   assert.equal(await height(),small+60);
   assert((await view.boundingBox()).height >= 200);
   await p.click("#saved");
@@ -112,6 +127,14 @@ async function checkDivider(p) {
     assert.equal(Math.round((await ref.boundingBox()).width), Math.round(fitted.width));
     await rb("clip").click();
     await panel.getByLabel("Keep clipping this photo").check();
+    // Losing capture during a crop must not commit it when the pen returns.
+    const bounds = await ref.boundingBox();
+    await ref.evaluate(c => c.addEventListener("gotpointercapture", e => c.releasePointerCapture(e.pointerId), {once:true}));
+    await p.mouse.move(bounds.x + 4, bounds.y + 4);
+    await p.mouse.down();
+    await p.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, {steps:5});
+    await p.mouse.up();
+    assert.equal(await rows.count(),1,"an interrupted crop leaves the original alone");
     for (const x of [0.1, 0.4]) {
       const r = await ref.boundingBox();
       await p.mouse.move(r.x + x * r.width, r.y + r.height * 0.1);

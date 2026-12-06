@@ -100,8 +100,7 @@
     function resetClip() {
       clipping = false;
       lastClip = null;
-      drag = null;
-      box.hidden = true;
+      cancelCropDrag();
     }
     function set(ownerID, value) {
       dismissMenu();
@@ -377,10 +376,17 @@
         height: Math.abs(a[1] - p[1]) * sy + "px",
       });
     };
-    photo.onpointercancel = () => {
+    function cancelCropDrag() {
+      if (!drag) return;
+      const {id} = drag;
       drag = null;
       box.hidden = true;
+      if (photo.hasPointerCapture(id)) photo.releasePointerCapture(id);
+    }
+    photo.onpointercancel = photo.onlostpointercapture = e => {
+      if (drag?.id === e.pointerId) cancelCropDrag();
     };
+    window.addEventListener("blur", cancelCropDrag);
     photo.onpointerup = async (e) => {
       if (drag?.id !== e.pointerId) return;
       const { start, entry } = drag,

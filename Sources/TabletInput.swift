@@ -121,6 +121,8 @@ extension NoteCanvas {
         return event
       }
       if event.keyCode == 49 {
+        // Space activates a keyboard-focused button, including the rotation handle.
+        guard !(window.firstResponder is NSControl) else { return event }
         spacePan = true
         return nil
       }

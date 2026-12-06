@@ -952,7 +952,8 @@ header .document svg { display: none; }
     top:0;bottom:auto;border:0;border-bottom:1px solid #465052;
   }
   #reference-panel[hidden] {display:none}
-  #stage.with-references #view {right:0;top:var(--reference-height)}
+  #stage.with-references #pages-panel, #stage.with-references #view {top:var(--reference-height)}
+  #stage.with-references #view {right:0}
   #reference-divider {left:0;right:0;top:calc(var(--reference-height) - var(--ref-edge));bottom:auto;width:auto;height:var(--ref-edge);cursor:row-resize}
   #reference-divider::after {width:36px;height:3px}
   #reference-panel>.ref-title {flex:none;padding:0 8px}

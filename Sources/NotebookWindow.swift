@@ -614,6 +614,9 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
   private func showNotebook(
     _ notebook: Notebook, at url: URL, recovered: Bool = false, position: ViewPosition? = nil
   ) {
+    if let sheet = preview?.window, sheet.sheetParent === window {
+      window?.endSheet(sheet, returnCode: .cancel)
+    }
     framing = true
     scanID = UUID()
     lastScan = nil
@@ -1282,13 +1285,13 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
   @objc func exportPDF(_ sender: Any?) { preparePDF(showingPreview: false) }
 
   private func preparePDF(showingPreview: Bool) {
-    guard notebookURL != nil, !preparingPDF, window?.attachedSheet == nil else { return }
+    guard let url = notebookURL, !preparingPDF, window?.attachedSheet == nil else { return }
     canvas.finishText()
     canvas.finishGesture()
     let notebook = canvas.notebook
     let startPage = page
     let filename =
-      notebookURL!.deletingPathExtension().lastPathComponent
+      url.deletingPathExtension().lastPathComponent
       + (notebook.sourcePDF == nil ? "" : " - Annotated")
     preparingPDF = true
     previewButton.isEnabled = false
@@ -1304,6 +1307,8 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
         self.previewButton.isEnabled = true
         self.exportButton.isEnabled = true
         button.caption = originalCaption
+        if showingPreview && (self.notebookURL != url || self.canvas.notebook.id != notebook.id
+          || self.window?.attachedSheet != nil) { return }
         switch data {
         case .success(let bytes):
           if showingPreview {
