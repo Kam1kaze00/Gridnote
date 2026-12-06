@@ -53,6 +53,23 @@ export async function readPDF(bytes) {
     isEvalSupported: false,
   }).promise;
 }
+export async function pdfTextItems(page) {
+  if (page.isPureXfa || typeof ReadableStream.prototype[Symbol.asyncIterator] === "function") {
+    return (await page.getTextContent()).items;
+  }
+  // Some iPad WebKit versions have stream readers but no async iterator.
+  const reader = page.streamTextContent().getReader();
+  const items = [];
+  try {
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) return items;
+      for (const item of value.items) items.push(item);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
 export async function pdfBitmap(doc, index, width, originalScale = false) {
   const page = await doc.getPage(index + 1),
     unit = page.getViewport({ scale: 1 });
@@ -228,12 +245,12 @@ export function drawPDFImage(ctx, img, index) {
   ctx.fillRect(0, index * H, W, H);
   ctx.drawImage(img, (W - w) / 2, index * H + (H - h) / 2, w, h);
 }
-export async function makePDF(book, source, progress) {
+export async function makePDF(book, source, progress, {firefoxOrder = false} = {}) {
   const [lib] = await Promise.all([import("./vendor/pdf-lib.mjs"), grainReady]),
     doc = await lib.PDFDocument.create();
   doc.setCreator("Gridnote");
   doc.setProducer("Gridnote");
-  const textLayer = pdfTextLayer(lib, doc);
+  const textLayer = pdfTextLayer(lib, doc, firefoxOrder);
   try {
     await writePages(book, source, progress, lib, doc, textLayer);
     await textLayer.embed();
