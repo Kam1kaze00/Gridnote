@@ -92,6 +92,9 @@
   get("selection").click();
   if (!get("popover").querySelector(".practice-sheets"))
     throw Error("Compare is unavailable");
+  const preview = get("popover").querySelector(".practice-sheets canvas");
+  if (preview.height >= preview.width)
+    throw Error("A short exercise should fill the comparison preview");
   command("Back to practice");
   get("tool-brush").click();
   const favorites = get("popover").querySelector(

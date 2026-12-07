@@ -41,6 +41,7 @@ import {
   rect,
   corners,
   groupRect,
+  intersection,
   contains,
   overlaps,
   makeInk,
@@ -4224,24 +4225,34 @@ function comparePractice(link) {
       section.append(c);
       wrapper.append(section);
       panels.push([section, tab]);
+      const top = p * H, sheet = [[0, top], [W, H]];
+      const objects = book.objects.filter(o => overlaps(o.frame, sheet));
+      const question = p === link.source && link.question
+        ? [[link.question[0][0], top + link.question[0][1]], link.question[1]] : null;
+      const areas = objects.filter(o => !question || o.frame[0][1] >= question[0][1] - 4)
+        .map(o => ({frame: intersection(o.frame, sheet)}));
+      if (question) areas.push({frame: intersection(question, sheet)});
+      const content = groupRect(areas);
+      let crop = sheet;
+      if (content && content[1][0] > 0 && content[1][1] > 0) {
+        const [[x, y], [w, h]] = content;
+        const dx = Math.max(12, (144 - w) / 2), dy = Math.max(12, (90 - h) / 2);
+        crop = intersection([[x - dx, y - dy], [w + 2 * dx, h + 2 * dy]], sheet);
+      }
+      const [[left, y], [width, height]] = crop;
       c.width = 550;
-      c.height = Math.round((550 * H) / W);
+      c.height = Math.max(1, Math.round(550 * height / width));
       c.setAttribute("aria-label", label + " · Page " + (p + 1));
       const doc = book,
         pdf = source,
         g = c.getContext("2d");
       run(async () => {
-        g.scale(c.width / W, c.height / H);
-        g.translate(0, -p * H);
+        g.scale(c.width / width, c.height / height);
+        g.translate(-left, -y);
         if (index != null && pdf)
           drawPDFImage(g, await pdfBitmap(pdf, index, c.width, doc.originalPDFScale), p);
         else paintPaper(g, p, paper(doc, p));
-        for (const o of doc.objects.filter((o) =>
-          overlaps(o.frame, [
-            [0, p * H],
-            [W, H],
-          ]),
-        )) {
+        for (const o of objects) {
           if (kind(o) === "image") await imageOf(o).promise;
           paintObject(g, o);
         }

@@ -1140,12 +1140,14 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
         let area = CGRect(
           x: 0, y: CGFloat(page) * paperSize.height, width: paperSize.width,
           height: paperSize.height)
+        let objects = canvas.notebook.objects.filter { $0.frame.intersects(area) }
+        let crop = link.comparisonArea(on: page, objects: objects)
         image.image = canvas.renderer.thumbnail(
-          canvas.notebook, page: page,
-          objects: canvas.notebook.objects.filter { $0.frame.intersects(area) }, width: 550)
+          canvas.notebook, page: page, objects: objects, width: 550, crop: crop)
         image.imageScaling = .scaleProportionallyUpOrDown
+        image.imageAlignment = .alignTopLeft
         image.widthAnchor.constraint(equalToConstant: 238).isActive = true
-        image.heightAnchor.constraint(equalToConstant: 336).isActive = true
+        image.heightAnchor.constraint(equalToConstant: min(336, ceil(238 * crop.height / crop.width))).isActive = true
         row.addArrangedSubview(
           chromeStack([chromeLabel(label, size: 13), image], spacing: 4, horizontal: false))
       }

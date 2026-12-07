@@ -505,6 +505,11 @@ import WebKit
         c.notebook.usedPages == 2 && c.notebook.practiceLinks?.first?.source == 0
           && c.notebook.objects.first == question,
         "practice preserves the original question and creates a linked answer page")
+      if let link = c.notebook.practiceLinks?.first {
+        let area = link.comparisonArea(on: link.source, objects: original.objects)
+        expect(area.contains(question.frame) && area.width < paperSize.width / 2,
+               "comparison frames a short question at a readable scale")
+      }
       let moved = arrangedPages(c.notebook, order: [1, 0])
       expect(
         moved.practiceLinks?.first?.page == 0 && moved.practiceLinks?.first?.source == 1,

@@ -234,21 +234,25 @@ final class PageSidebar: NSView, NSTableViewDataSource, NSTableViewDelegate {
 }
 
 extension PaperRenderer {
-  func thumbnail(_ book: Notebook, page: Int, objects: [NoteObject], width w: Int = 158) -> NSImage?
-  {
-    let h = Int((CGFloat(w) * paperSize.height / paperSize.width).rounded())
+  func thumbnail(
+    _ book: Notebook, page: Int, objects: [NoteObject], width w: Int = 158, crop: CGRect? = nil
+  ) -> NSImage? {
+    let sheet = CGRect(x: 0, y: CGFloat(page) * paperSize.height,
+                       width: paperSize.width, height: paperSize.height)
+    let area = crop?.intersection(sheet) ?? sheet
+    guard area.width > 0, area.height > 0 else { return nil }
+    let h = max(1, Int((CGFloat(w) * area.height / area.width).rounded()))
     guard
       let c = CGContext(
         data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
         space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
     else { return nil }
-    let top = CGFloat(page) * paperSize.height
-    c.scaleBy(x: CGFloat(w) / paperSize.width, y: -CGFloat(h) / paperSize.height)
-    c.translateBy(x: 0, y: -top - paperSize.height)
+    c.scaleBy(x: CGFloat(w) / area.width, y: -CGFloat(h) / area.height)
+    c.translateBy(x: -area.minX, y: -area.maxY)
     draw(
       page: page, design: book.paper(on: page), sourceIndex: book.sourceIndex(on: page),
       originalScale: book.originalPDFScale == true, context: c)
     for o in objects { draw(o, context: c) }
-    return c.makeImage().map { NSImage(cgImage: $0, size: CGSize(width: 79, height: 112)) }
+    return c.makeImage().map { NSImage(cgImage: $0, size: CGSize(width: CGFloat(w) / 2, height: CGFloat(h) / 2)) }
   }
 }
