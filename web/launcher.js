@@ -8,6 +8,8 @@
         <button id="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New notebook</button>
         <button id="open"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a1 1 0 0 1 1-1h6l2 3h8v3M3 19l3-8h16l-3 8z"/></svg>Open file…</button>
       </div>
+      <input id="notebook-search" type="search" aria-label="Search notebooks" placeholder="Search notebooks…" autocomplete="off" maxlength="200">
+      <div id="search-results" aria-label="Search results" hidden></div>
       <small id="offline-status" role="status"></small>
     </section>`;
     const find = (id) => host.querySelector("#" + id);
@@ -45,7 +47,30 @@
     }
     const update = find("launcher-update");
     update.onclick = () => options.start("update");
-    return { recent, showUpdate(available) { update.hidden = !available; } };
+    const search = find("notebook-search"), list = find("search-results");
+    let timer, stamp = 0;
+    function matches(token, rows, message) {
+      if (String(token)!==String(stamp) || !search.value.trim()) return;
+      list.replaceChildren();list.hidden=false;
+      for(const row of rows) {
+        const b=document.createElement("button"),snippet=document.createElement("span"),place=document.createElement("small");
+        b.type="button";snippet.dir="auto";snippet.textContent=row.text;place.textContent=row.title+" · Page "+(row.page+1);
+        b.append(snippet,place);b.onclick=()=>options.openMatch(row);list.append(b);
+      }
+      if(!rows.length)list.textContent=message||"No matches.";
+    }
+    search.hidden=!options.search;
+    search.oninput=()=>{
+      const token=++stamp,value=search.value.trim();clearTimeout(timer);list.replaceChildren();list.hidden=!value;
+      if(!value)return;
+      list.textContent="Searching…";
+      timer=setTimeout(async()=>{
+        try {const rows=await options.search(value,token,()=>stamp===token);
+          if(rows)matches(token,rows);}
+        catch{matches(token,[],"Couldn’t search the notebooks.");}
+      },200);
+    };
+    return { recent, matches, showUpdate(available) { update.hidden = !available; } };
   }
   global.GridnoteLauncher = { mount };
 })(globalThis);

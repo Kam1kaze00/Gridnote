@@ -23,6 +23,14 @@ Gridnote quietly checks for a newer release when it opens. A small **Update** bu
 
 ![Gridnote launcher with Continue notebook, New notebook and Open file](docs/images/launcher.png)
 
+## Practice and review
+
+- Select a question or a region of a worksheet and choose **Practice Again** from the selection menu. Write on the new grid page, then choose **Compare** in the footer. Select the original question again to reopen an earlier attempt.
+- Open **Solve** and choose **Hint** for one step at a time. Choose **Solve** inside the panel when you want the answer.
+- Choose **Writer → Favorite pens** to save a tip, ink color and width. The three saved combinations appear in the Writer palette. Saving a fourth moves it to the front and replaces the oldest slot.
+- Search in the launcher to jump to typed notes, table cells and selectable PDF text in local notebooks.
+- Choose **Continue on another device** in File on Mac or the notebook menu on iPad and web. Transfer the editable file and open it on the other device. Each import gets its own copy and restores the writing position and zoom.
+
 ## Work on a page
 
 - **Write.** Press **Q** for Writer. Choose **Pen** for ballpoint notes, **Fineliner** for diagrams, **Fountain** for broad and fine diagonals, **Brush** for pressure-sensitive strokes or **Pencil** for graphite shading. Brush has Inked and Dry finishes. Tap Writer to set each tip’s width or adjust how it responds to your hand. Pen also has an **Ink flow** control.

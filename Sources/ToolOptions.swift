@@ -188,6 +188,25 @@ final class ToolOptionsController: NSViewController {
       }
       display(i)
     }
+    if tool == .brush {
+      let favorites = NSPopUpButton(frame: .zero,pullsDown: true)
+      favorites.addItem(withTitle:"Favorite pens")
+      for (i,pen) in preferences.favoritePens.enumerated() {
+        let item = favorites.menu!.addItem(withTitle:pen.label,action:#selector(useFavorite(_:)),keyEquivalent:"")
+        item.target = self; item.tag = i
+      }
+      let save = favorites.menu!.addItem(withTitle:"Save current pen to favorites",action:#selector(saveFavorite),keyEquivalent:"")
+      save.target = self
+      favorites.menu?.addItem(.separator())
+      for (i,ink) in InkColor.colors.enumerated() {
+        let item = favorites.menu!.addItem(withTitle:ink.0,action:#selector(chooseWriterColor(_:)),keyEquivalent:"")
+        item.tag = i; item.target = self
+      }
+      if let heading = column.arrangedSubviews.first {
+        column.removeArrangedSubview(heading); heading.removeFromSuperview()
+        column.insertArrangedSubview(chromeStack([heading, NSView(), favorites],spacing:4),at:0)
+      }
+    }
     if [.brush, .shapes, .marker].contains(tool) && !preferences.paletteVisible {
       colors = (tool == .marker ? markerColors : InkColor.colors).enumerated().map { index, color in
         let button = ChromeButton(target: self, action: #selector(chooseInk(_:)))
@@ -221,6 +240,9 @@ final class ToolOptionsController: NSViewController {
     didResize?(preferredContentSize)
   }
 
+  @objc private func chooseWriterColor(_ item: NSMenuItem) { preferences.colorIndex = item.tag; canvas.refreshTool(); didRestore?() }
+  @objc private func useFavorite(_ item: NSMenuItem) { preferences.useFavorite(item.tag); canvas.refreshTool(); didRestore?() }
+  @objc private func saveFavorite() { preferences.saveFavorite(); canvas.refreshTool(); didRestore?() }
   @objc private func restoreTool() {
     preferences.restore(tool)
     canvas.applySelectionFilters()

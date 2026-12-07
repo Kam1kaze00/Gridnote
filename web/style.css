@@ -1,3 +1,8 @@
+.practice-sheets {display:flex;gap:8px}
+.practice-sheets > div {flex:1;min-width:0}
+.practice-sheets canvas {display:block;width:100%;height:auto;margin-top:4px}
+#popover:has(.practice-sheets) {width:min(560px,calc(100vw - 20px))}
+@media(pointer:coarse),(max-width:700px){#popover:has(.practice-sheets){width:min(330px,calc(100vw - 20px))}}
 :root {
   color-scheme: dark;
   font:

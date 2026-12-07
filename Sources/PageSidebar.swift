@@ -234,9 +234,8 @@ final class PageSidebar: NSView, NSTableViewDataSource, NSTableViewDelegate {
 }
 
 extension PaperRenderer {
-  func thumbnail(_ book: Notebook, page: Int, objects: [NoteObject]) -> NSImage? {
-    let w = 158
-    let h = 224
+  func thumbnail(_ book: Notebook, page: Int, objects: [NoteObject], width w: Int = 158) -> NSImage? {
+    let h = Int((CGFloat(w) * paperSize.height / paperSize.width).rounded())
     guard
       let c = CGContext(
         data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,

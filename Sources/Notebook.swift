@@ -158,7 +158,16 @@ func pagesThrough(_ bottom: CGFloat) -> Int {
   return Int(ceil(pages - 4 * max(1, abs(pages)).ulp))
 }
 
+struct PracticeLink: Codable, Equatable {
+  var source: Int
+  var page: Int
+  var question: CGRect?
+  var selectedIDs: [UUID]?
+}
+
 struct Notebook: Codable {
+  var practiceLinks: [PracticeLink]?
+  var continuation: WritingSpot?
   var version = 1
   var id = UUID()
   var revision: UInt64 = 0

@@ -1,5 +1,14 @@
 import AppKit
 
+struct FavoritePen: Codable, Equatable {
+  let tip: String
+  let width: Double
+  let color: Int
+  let finish: String
+  var label: String { "\(InkColor.colors[color].0) \(tip.lowercased()) · \(String(format: "%.1f", width)) pt" }
+  static let initial = [FavoritePen(tip:"Pen",width:1.8,color:0,finish:"Inked"),
+    FavoritePen(tip:"Fineliner",width:1,color:2,finish:"Inked"),FavoritePen(tip:"Brush",width:3.4,color:3,finish:"Inked")]
+}
 enum WritingTip: String, CaseIterable {
   case pen = "Pen", brush = "Brush", fineliner = "Fineliner", fountain = "Fountain", pencil = "Pencil"
 
@@ -209,6 +218,23 @@ final class PenPreferences {
   private var legacyTip: WritingTip {
     WritingTip(rawValue: defaults.string(forKey: deviceKey("Nib")) ?? "") ?? .brush
   }
+  var favoritePens: [FavoritePen] {
+    guard let data = defaults.data(forKey: "FavoritePens"),
+      let pens = try? JSONDecoder().decode([FavoritePen].self, from: data),
+      pens.count == 3, pens.allSatisfy({WritingTip(rawValue:$0.tip) != nil && (0.7...6).contains($0.width) && InkColor.colors.indices.contains($0.color)}) else { return FavoritePen.initial }
+    return pens
+  }
+  var currentPen: FavoritePen { FavoritePen(tip:nib.rawValue,width:width,color:colorIndex,finish:nib == .brush ? brushFinish.rawValue : "Inked") }
+  func saveFavorite() {
+    let list = Array(([currentPen] + favoritePens.filter { $0 != currentPen }).prefix(3))
+    if let data = try? JSONEncoder().encode(list) { defaults.set(data,forKey:"FavoritePens") }
+  }
+  func useFavorite(_ index: Int) {
+    let pens = favoritePens
+    guard pens.indices.contains(index), let tip = WritingTip(rawValue:pens[index].tip) else { return }
+    let pen = pens[index]; nib = tip; width = pen.width; colorIndex = pen.color
+    if let finish = BrushFinish(rawValue:pen.finish) { brushFinish = finish }
+  }
   var nib: WritingTip {
     get {
       let saved = defaults.string(forKey: "WritingTip") ?? defaults.string(forKey: deviceKey("Nib"))
@@ -238,7 +264,7 @@ final class PenPreferences {
       .eraser: ["EraserDiameter"],
     ]
     let common: [NoteTool: [String]] = [
-      .brush: ["InkColor", "WritingTip", "BrushFinish", "PenFlow", "PendingWriterTuning", "Width.Gel"] + WritingTip.allCases.map { "Width." + $0.rawValue },
+      .brush: ["FavoritePens", "InkColor", "WritingTip", "BrushFinish", "PenFlow", "PendingWriterTuning", "Width.Gel"] + WritingTip.allCases.map { "Width." + $0.rawValue },
       .selector: ["SelectionMode", "SelectionMask", "AlignmentGuides"],
       .eraser: ["EraseMode"],
       .text: ["TextSize", "TextAlignment", "TextColor", "CodeBlocks", "TextTraits"],
@@ -429,6 +455,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
   var active = false
   var notebook = Notebook()
   var renderer = PaperRenderer()
+  var visitPractice: ((Int) -> Void)?
   var pinReference: ((Data,String)->Void)?
   var cleanReference: ((NoteObject)->Void)?
   private var referenceRegion: CGRect?
@@ -2187,6 +2214,27 @@ extension NoteCanvas {
       from: notebook.objects, to: list,
       name: restore ? "Restore Paper Background" : "Remove Paper Background")
   }
+  @objc private func openPractice(_ sender:NSMenuItem) { setSelection([]); chooseTool(.brush); visitPractice?(sender.tag) }
+  @objc func practiceAgain(_ sender: Any?) {
+    guard let area = referenceRegion ?? selectedBounds, area.width > 0, area.height > 0,
+      let png = selectionSnapshot() else { return }
+    let from = max(0, Int(floor(area.minY / paperSize.height)))
+    let page = max(from + 1, notebook.usedPages)
+    guard page < 99_999 else { NSSound.beep(); return }
+    let factor = min(1, (paperSize.width - 88) / area.width, paperSize.height * 0.52 / area.height)
+    let frame = CGRect(x: 54, y: CGFloat(page) * paperSize.height + 24, width: area.width * factor, height: area.height * factor)
+    var next = notebook
+    next.minimumPages = page + 1
+    next.objects.append(NoteObject(frame: frame, content: .image(png)))
+    var designs = next.pagePaper ?? [:]; designs[page] = PaperDesign(); next.pagePaper = designs
+    next.practiceLinks = (next.practiceLinks ?? []) + [PracticeLink(source: from, page: page,
+      question:area.offsetBy(dx:0,dy:-CGFloat(from)*paperSize.height),selectedIDs:Array(selection))]
+    let old = notebook.usedPages
+    let order = (0...page).map { $0 < old ? Optional($0) : nil }
+    applyPageOrder(next, order: order, name: "Practice Again")
+    chooseTool(.brush)
+    visitPractice?(page)
+  }
   func selectionSnapshot() -> Data? {
     guard let f = referenceRegion ?? selectedBounds, f.width > 0, f.height > 0 else { return nil }
     let factor = min(3, 4096 / max(f.width, f.height)), w = max(1, Int(ceil(f.width * factor))),
@@ -2301,6 +2349,18 @@ extension NoteCanvas {
     func add(_ label: String, _ action: Selector) {
       let item = menu.addItem(withTitle: label, action: action, keyEquivalent: "");
       item.target = self
+    }
+    add("Practice Again", #selector(practiceAgain(_:)))
+    if let area = referenceRegion ?? selectedBounds {
+      let source = max(0,Int(floor(area.minY / paperSize.height)))
+      let local = area.offsetBy(dx:0,dy:-CGFloat(source)*paperSize.height)
+      for link in notebook.practiceLinks ?? [] where link.source == source {
+        let sameIDs = !selection.isEmpty && Set(link.selectedIDs ?? []) == selection
+        if sameIDs || link.question?.insetBy(dx:-3,dy:-3).contains(local) == true {
+          let item = menu.addItem(withTitle:"Open attempt · Page " + String(link.page+1),action:#selector(openPractice(_:)),keyEquivalent:"")
+          item.target = self; item.tag = link.page
+        }
+      }
     }
     add("Keep as Reference", #selector(pinSelection(_:)))
     if selectedBounds != nil {

@@ -488,6 +488,27 @@ import WebKit
     let directory = qa.appendingPathComponent("session-" + UUID().uuidString, isDirectory: true)
     let defaults = UserDefaults(suiteName: "gridnote.qa." + UUID().uuidString)!
     let preferences = PenPreferences(defaults: defaults)
+    do {
+      let p = PenPreferences(defaults:UserDefaults(suiteName:"gridnote.qa."+UUID().uuidString)!)
+      p.nib = .brush; p.colorIndex = 1; p.width = 2.7; p.brushFinish = .dry
+      p.saveFavorite(); p.useFavorite(1); p.useFavorite(0)
+      expect(p.nib == .brush && p.width == 2.7 && p.colorIndex == 1 && p.brushFinish == .dry,"favorite recalls the complete writing tip")
+      let c = NoteCanvas(preferences:p)
+      let question = NoteObject(frame:CGRect(x:60,y:40,width:240,height:38),content:.text("התנגדות · 2x = 8",InkColor.colors[0].1,16))
+      var original = Notebook(); original.objects = [question]
+      c.load(original); c.setSelection([question.id]); c.practiceAgain(nil)
+      expect(c.notebook.usedPages == 2 && c.notebook.practiceLinks?.first?.source == 0 && c.notebook.objects.first == question,"practice preserves the original question and creates a linked answer page")
+      let moved = arrangedPages(c.notebook,order:[1,0])
+      expect(moved.practiceLinks?.first?.page == 0 && moved.practiceLinks?.first?.source == 1,"practice links follow reordered pages")
+      let storage = NotebookStorage(directory:qa.appendingPathComponent("study-"+UUID().uuidString))
+      let url = try storage.localURL(named:"Lecture")
+      var transfer = moved
+      transfer.continuation = WritingSpot(zoom:2,x:18,y:300,page:0)
+      try storage.saveNow(transfer,to:url)
+      let hits = try storage.search("התנגדות"){false}
+      let loaded = try storage.open(url).notebook
+      expect(hits.count == 1 && hits[0].y >= paperSize.height && loaded.continuation?.zoom == 2 && loaded.practiceLinks == moved.practiceLinks,"search and transfer preserve the changed page and zoom")
+    }
     let brushSymbols = WritingTip.allCases.map { tip in
       preferences.nib = tip
       return preferences.toolAppearance(.brush).symbol

@@ -1,3 +1,5 @@
+import {pdfLines} from "./study-geometry.mjs";
+import {searchRecord} from "./store.mjs";
 import {mixedDirectionText} from "./pdf-text.mjs";
 import {around,center,uprightFrame,turned,dragAngle,normalAngle} from "./rotation.mjs";
 import { imageSize, initialImageSize } from "./image-size.mjs";
@@ -638,7 +640,14 @@ function togglePages() {
   if (!pagesPanel.hidden && !writingSpot) pagesOpening = {before, after: currentSpot()};
 }
 $("page").onclick = togglePages;
+function currentPractice() {return book?.practiceLinks?.find(link=>link.page===currentPage())}
+function updatePracticeControl() {
+  const selected=tool==="selector" && selection.size>0;
+  $("selection").hidden=!selected&&!currentPractice();
+  $("selection").textContent=selected?selection.size+" selected ⌄":"Compare";
+}
 function refreshPageControls() {
+  updatePracticeControl();
   const page = currentPage();
   if (highlightedPage !== null && highlightedPage !== page) {
     if (popupKind === "study" || popupKind === "single-study") closePop();
@@ -667,8 +676,7 @@ function refresh() {
   $("undo").disabled = !undo.length && !editing;
   $("redo").disabled = !redo.length && !editing;
   refreshPageControls();
-  $("selection").hidden = tool !== "selector" || !selection.size;
-  $("selection").textContent = selection.size + " selected ⌄";
+  updatePracticeControl();
   $("zoom").textContent = Math.round(zoom * 100) + "%";
   $("zoomout").disabled = zoom <= 1.001;
   $("zoomin").disabled = zoom >= 3.999;
@@ -687,7 +695,13 @@ function refresh() {
   }
   const textInk = tool === "text" ? inks.findIndex(c => rgb(c) === rgb(currentFormat(false).color)) : prefs.textInk;
   for (const [i, b] of [...$("inks").children].entries()) {
-    const marker = tool === "marker";
+    const marker = tool === "marker", favorites = favoritePens();
+    b.hidden = tool==="brush" && i>=favorites.length;
+    if(tool==="brush"){
+      const p=favorites[i];if(p){b.style.setProperty("--swatch",rgb(inks[p.ink]));b.title=penName(p);
+        b.setAttribute("aria-label",b.title);b.setAttribute("aria-pressed",String(samePen(p,currentPen())));}
+      continue;
+    }
     b.style.setProperty("--swatch", rgb((marker ? markers : inks)[i]));
     b.title = (marker ? markerNames : inkNames)[i];
     b.setAttribute("aria-label", b.title);
@@ -2504,6 +2518,33 @@ function swatches(container, values, current, onClick, names) {
   }
   container.append(row);
 }
+const initialFavorites = [
+  {nib:"Pen",width:1.8,ink:0,brushFinish:"Inked"},
+  {nib:"Fineliner",width:1,ink:2,brushFinish:"Inked"},
+  {nib:"Brush",width:3.4,ink:3,brushFinish:"Inked"}
+];
+function favoritePens() {
+  const values=settings().favorites;
+  return Array.isArray(values)&&values.length===3&&values.every(p=>p&&writingTips.includes(p.nib)&&p.width>=.7&&p.width<=6&&Number.isInteger(p.ink)&&inks[p.ink]) ? values : initialFavorites;
+}
+function currentPen(){const {nib,width,ink,brushFinish}=settings();return {nib,width,ink,brushFinish:nib==="Brush"?brushFinish:"Inked"}}
+function samePen(a,b){return a.nib===b.nib&&a.width===b.width&&a.ink===b.ink&&a.brushFinish===b.brushFinish}
+function penName(p){return inkNames[p.ink]+" "+p.nib.toLowerCase()+" · "+p.width+" pt"}
+function useFavorite(p){
+  for(const k of ["nib","width","ink","brushFinish"]) setting(k,p[k]);
+  pickTool("brush");closePop();refresh();
+}
+function favoriteOptions(){
+  const picker=$el("select");picker.setAttribute("aria-label","Favorite pens");
+  picker.add(new Option("Favorite pens","")); for(const [i,p] of favoritePens().entries())picker.add(new Option(penName(p),String(i)));
+  picker.add(new Option("Save current pen to favorites","save"));
+  picker.onchange=()=>{
+    if(picker.value==="save"){
+      const p=currentPen();setting("favorites",[p,...favoritePens().filter(x=>!samePen(p,x))].slice(0,3));
+      closePop();refresh();notify("Saved "+penName(p));
+    }else if(picker.value!=="")useFavorite(favoritePens()[Number(picker.value)]);
+  };pop.append(picker);
+}
 function penColors(onChange) {
   const prefs = settings(),
     marker = tool === "marker",
@@ -2987,8 +3028,8 @@ function toolOptions(anchor, id) {
       checkOption("Insert code block", p.code, (v) => setting("code", v));
       formatOptions(false);
     }
-    if (
-      ["brush", "marker", "shapes"].includes(id) &&
+    if(id==="brush")favoriteOptions();
+    if (id==="brush" || ["marker", "shapes"].includes(id) &&
       ($("inks").hidden || getComputedStyle($("inks")).display === "none")
     )
       penColors(redrawSample);
@@ -3173,6 +3214,14 @@ async function fileMenu() {
         menuAction(firefoxPDF ? "Export PDF for Apple Preview" : "Export PDF for Firefox",
           () => pdfAction(false, !firefoxPDF));
       }
+      menuAction("Continue on another device…", async () => {
+        const id = book.id;await Promise.all([references.settled(), ...pendingImageImports]);
+        if(book.id!==id||!$("welcome").hidden)return;
+        const file = new File([JSON.stringify({...snapshot(),continuation:currentSpot()})],title+" – Continue.gridnote",{type:"application/octet-stream"});
+        if(navigator.canShare?.({files:[file]})){
+          try {await navigator.share({files:[file],title})} catch(e){if(e.name!=="AbortError")download(file,file.name)}
+        }else download(file,file.name);
+      });
       menuAction("Download editable notebook", async () => {
         const id = book.id;
         await Promise.all([references.settled(), ...pendingImageImports]);
@@ -3249,6 +3298,17 @@ function fitSelectedImage() {
 function selectionMenu(anchor = $("selection")) {
   if(!(anchor instanceof Element))anchor=$("selection");
   openPop(anchor, "selection", "Selection", () => {
+    menuAction("Practice Again", startPractice, !!referenceRegion || selection.size > 0);
+    const area=referenceRegion||groupRect(selected());
+    if(area){
+      const source=Math.max(0,Math.floor(area[0][1]/H)), rel=[area[0][0],area[0][1]-source*H];
+      for(const link of book.practiceLinks||[]){
+        const same=selection.size&&link.selectedIDs?.length===selection.size&&link.selectedIDs.every(id=>selection.has(id));
+        const f=link.question;
+        if(link.source===source&&(same||(f&&f[0]&&f[1]&&Math.abs(f[0][0]-rel[0])<4&&Math.abs(f[0][1]-rel[1])<4&&Math.abs(f[1][0]-area[1][0])<6&&Math.abs(f[1][1]-area[1][1])<6)))
+          menuAction("Open attempt · Page "+(link.page+1),()=>{pickTool("brush");jumpPage(link.page);refresh()});
+      }
+    }
     menuAction("Keep as reference", captureReference, !!referenceRegion||selection.size>0);
     if(selection.size)menuAction("Layer order",()=>layerMenu(anchor));
     const image=selected()[0];
@@ -3279,7 +3339,11 @@ const importBook = serializeNotebookSwitch(async (file) => {
   } else {
     const next = validate(JSON.parse(await file.text()));
     // Import as an independent local copy. Existing notebooks remain available in Recent.
-    await openBook({ ...next, id: uid(), revision: 0 }, name);
+    const {continuation, ...copy}=next;
+    const state=continuation && [continuation.zoom,continuation.x,continuation.y].every(Number.isFinite)
+      && continuation.zoom>=1 && continuation.zoom<=4 && continuation.x>=0 && continuation.x<=W && continuation.y>=0 && continuation.y<=100000*H
+      ? {zoom:continuation.zoom,x:continuation.x,y:continuation.y}:undefined;
+    await openBook({ ...copy, id: uid(), revision: 0 }, name, {state});
   }
   touchSave();
   await flush();
@@ -3657,6 +3721,7 @@ for (const [i, c] of inks.entries()) {
   const b = button(
     "",
     () => {
+      if (tool === "brush") { useFavorite(favoritePens()[i]); return; }
       if (tool === "text") {
         if (editing) pickTool("text");
         changeFormat(false,"color",inks[i]);
@@ -3671,7 +3736,7 @@ for (const [i, c] of inks.entries()) {
   $("inks").append(b);
 }
 $("palette").onclick = () => {
-  if (compactPalette.matches) openPop($("palette"), "ink", "Ink color", () => penColors(returnFromOptions));
+  if (compactPalette.matches) openPop($("palette"), "ink", "Ink color", () => {if(tool==="brush")favoriteOptions();penColors(returnFromOptions)});
   else {
     setting("palette", !settings().palette);
     refresh();
@@ -3679,7 +3744,10 @@ $("palette").onclick = () => {
 };
 $("settings").onclick = settingsMenu;
 $("paper").onclick = paperMenu;
-$("selection").onclick = selectionMenu;
+$("selection").onclick = () => {
+  const link=currentPractice();
+  if(link&&!(tool==="selector"&&selection.size))comparePractice(link);else selectionMenu();
+};
 $("files").onclick = () => run(fileMenu);
 $("file").onchange = () =>
   run(async () => {
@@ -3735,7 +3803,29 @@ $("pdfnext").onclick = () => {
   }
 };
 grainReady.then(backgroundReady);
+async function searchNotebooks(query, token, active) {
+  const needle=query.normalize().toLocaleLowerCase(), hits=[];
+  for(const {id,title} of await library()){
+    if(!active()||hits.length>=40)break;
+    const doc=await searchRecord(id);if(!doc)continue;
+    const add=(text,y)=>{if(hits.length<40&&text.normalize().toLocaleLowerCase().includes(needle))
+      hits.push({id,title,text:text.slice(0,220),page:Math.max(0,Math.floor(y/H)),y:Math.max(0,y-24)});};
+    for(const o of doc.objects){
+      if(o.table)o.table.cells.forEach((v,i)=>add(v,cellFrame(o,i)[0][1]));
+      else if(o.content.text){const lines=o.content.text._0.split("\n");lines.forEach((line,i)=>add(line,o.frame[0][1]+i*o.frame[1][1]/lines.length));}
+    }
+    if(!doc.sourcePDF||hits.length>=40||!active())continue;
+    const pdf=await readPDF(from64(doc.sourcePDF));
+    try{for(let p=0;p<doc.sourcePages&&active()&&hits.length<40;p++){
+      if(sourceIndex(doc,p)==null)continue;
+      for(const line of await pdfLines(pdf,doc,p))add(line.text,line.frame[0][1]);
+    }}finally{await pdf.destroy()}
+  }
+  return hits;
+}
 const launcher = globalThis.GridnoteLauncher.mount($("welcome"), {
+  search:searchNotebooks,
+  openMatch:hit=>run(async()=>{await openStored(hit.id,{zoom:1,x:0,y:hit.y});view.scrollTo(0,hit.y*scale);recordView(true)}),
   start: action => {
     if (action === "update") { showUpdates($("launcher-update"), offeredRelease); return; }
     if (popupKind === "updates") closePop();
@@ -3902,7 +3992,7 @@ function positionSelectionActions(){
   }
 }
 cornerAction.onclick=()=>selectionMenu(cornerAction);
-async function captureReference(){
+async function selectionImage(){
   const doc=book.id,region=referenceRegion,items=region?book.objects:selected(),f=region||groupRect(items);if(!f)return;
   const [[x,y],[w,h]]=f;if(w<=0||h<=0)return;
   const factor=Math.min(3,4096/Math.max(w,h)),c=document.createElement("canvas");
@@ -3913,7 +4003,54 @@ async function captureReference(){
     if(index==null)paintPaper(g,p,paper(book,p));else{const bmp=await pdfBitmap(source,index,1500,book.originalPDFScale);if(book.id!==doc)return;drawPDFImage(g,bmp,p)}
   }
   for(const o of items.filter(o=>overlaps(o.frame,f))){if(kind(o)==="image")await imageOf(o).promise;paintObject(g,o)}
-  if(book.id===doc)references.addPNG(c.toDataURL("image/png").split(",")[1],region?"Page "+(Math.floor(y/H)+1)+" clip":"Page selection");
+  if(book.id===doc)return {png:c.toDataURL("image/png").split(",")[1],frame:f,region:!!region};
+}
+async function captureReference(){
+  const r = await selectionImage();
+  if(r)references.addPNG(r.png,r.region?"Page "+(Math.floor(r.frame[0][1]/H)+1)+" clip":"Page selection");
+}
+async function startPractice(){
+  const origin = book, r = await selectionImage();
+  if(!r || book!==origin)return;
+  const [[,y],[w,h]] = r.frame, sourcePage = Math.max(0,Math.floor(y/H));
+  const count=pageCount(book), page=Math.max(count,sourcePage+1);
+  if(page>=99999)throw Error("This notebook is at its page limit.");
+  const factor=Math.min(1,(W-88)/w,H*0.52/h);
+  const order=Array.from({length:page+1},(_,i)=>i<count?i:null);
+  recordUndo({document:book,order:trackPageOrder(order,count),label:"Practice Again"});
+  book={...book,minimumPages:page+1,
+    pagePaper:{...book.pagePaper,[page]:defaultPaper},
+    practiceLinks:[...(book.practiceLinks||[]),{source:sourcePage,page,
+      question:[[r.frame[0][0],y-sourcePage*H],[w,h]],selectedIDs:[...selection]}],
+    objects:[...book.objects,{id:uid(),frame:[[54,page*H+24],[w*factor,h*factor]],content:{image:{_0:r.png}}}]};
+  referenceRegion=null;selection.clear();pickTool("brush");touchSave();resize();jumpPage(page);refresh();
+}
+function comparePractice(link){
+  finishText();finishGesture();
+  openPop($("selection"),"practice","Compare attempts",()=>{
+    const wrapper=$el("div"),tabs=$el("div");wrapper.className="practice-sheets";tabs.className="choices";
+    const panels=[];
+    const mobile=matchMedia("(pointer: coarse), (max-width: 700px)").matches;
+    const choose=i=>panels.forEach(([panel,tab],k)=>{panel.hidden=mobile&&i!==k;tab.setAttribute("aria-pressed",String(i===k))});
+    for(const [label,p] of [["Original working",link.source],["Your attempt",link.page]]){
+      const section=$el("div"),c=$el("canvas"),index=sourceIndex(book,p);
+      const tab=button(label,()=>choose(p===link.source?0:1));tabs.append(tab);
+      if(!mobile)section.append($el("strong",label));section.append(c);wrapper.append(section);panels.push([section,tab]);
+      c.width=550;c.height=Math.round(550*H/W);c.setAttribute("aria-label",label+" · Page "+(p+1));
+      const doc=book,pdf=source,g=c.getContext("2d");
+      run(async()=>{
+        g.scale(c.width/W,c.height/H);g.translate(0,-p*H);
+        if(index!=null&&pdf)drawPDFImage(g,await pdfBitmap(pdf,index,c.width,doc.originalPDFScale),p);
+        else paintPaper(g,p,paper(doc,p));
+        for(const o of doc.objects.filter(o=>overlaps(o.frame,[[0,p*H],[W,H]]))){
+          if(kind(o)==="image")await imageOf(o).promise;paintObject(g,o);
+        }
+      });
+    }
+    if(mobile)pop.append(tabs);pop.append(wrapper);choose(0);
+    menuAction("Go to original",()=>{jumpPage(link.source);refresh()});
+    menuAction("Back to practice",()=>{});
+  });
 }
 async function changeBackground(image){
   const doc=book.id,old=image.content.image._0,data=image.originalImage||await GridnoteReferences.clearPaper(old);

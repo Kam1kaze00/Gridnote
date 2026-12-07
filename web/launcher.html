@@ -40,6 +40,8 @@
         window.launcherView = globalThis.GridnoteLauncher.mount(document.getElementById("launcher"), {
           ...window.launchOptions,
           start: (action) => bridge.postMessage({ action }),
+          search: (query,token) => bridge.postMessage({ action:"search",query,token:String(token) }),
+          openMatch: row => bridge.postMessage({ action:"match",token:String(row.key) }),
         });
         const card = document.querySelector(".start-card");
         new ResizeObserver(() => {

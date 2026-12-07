@@ -64,6 +64,8 @@ final class GridnoteDelegate: NSObject, NSApplicationDelegate {
     editor.showWindow(nil)
     editor.window?.makeKeyAndOrderFront(nil)
     switch action {
+    case let action where action.hasPrefix("match-"):
+      if let url, let y = Double(action.dropFirst(6)) { editor.openFile(url); if editor.notebookURL == url { editor.showSearchHit(y) } }
     case "open": if let url { editor.openFile(url) }
     case "new": editor.newNotebook(nil)
     default: if editor.notebookURL == nil { editor.restoreLastNotebook() }
@@ -131,6 +133,7 @@ final class GridnoteDelegate: NSObject, NSApplicationDelegate {
     add(file, "Open Notebook or PDF…", #selector(owner.openAny(_:)), "o", target: owner)
     add(file, "Close Window", #selector(NSWindow.performClose(_:)), "w")
     file.addItem(.separator())
+    add(file, "Continue on Another Device…", #selector(owner.continueOnDevice(_:)), target: owner)
     add(file, "Save", #selector(owner.saveNow(_:)), "s", target: owner)
     add(
       file, "Save Notebook As…", #selector(owner.saveAs(_:)), "s", [.shift, .command], target: owner
