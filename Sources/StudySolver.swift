@@ -25,7 +25,8 @@ final class StudySolver {
       "solve", withArguments: [text, code])?.toDictionary() as? [String: Any]
   }
   func hints(_ text: String, code: Bool) -> [String] {
-    js.objectForKeyedSubscript("GridnoteSolve")?.invokeMethod("hints", withArguments: [text, code])?.toArray() as? [String] ?? []
+    js.objectForKeyedSubscript("GridnoteSolve")?.invokeMethod(
+      "hints", withArguments: [text, code])?.toArray() as? [String] ?? []
   }
   func candidates(
     _ notebook: Notebook, page: Int, done: @escaping ([StudyProblem], String?) -> Void
@@ -356,7 +357,9 @@ final class StudyPanel: NSViewController, NSTextViewDelegate {
   @objc private func revealHint() {
     cancelAI()
     let hints = solver.hints(entry.string, code: problem?.code ?? false)
-    guard hints.indices.contains(hintIndex) else { resultView.string = "Enter an exercise first."; return }
+    guard hints.indices.contains(hintIndex) else {
+      resultView.string = "Enter an exercise first."; return
+    }
     resultView.string = "Hint \(hintIndex + 1) of \(hints.count) · " + hints[hintIndex]
     hintIndex += 1
     hintButton.title = "Next hint"; hintButton.isEnabled = hintIndex < hints.count

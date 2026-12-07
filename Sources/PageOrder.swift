@@ -41,7 +41,9 @@ func arrangedPages(_ notebook: Notebook, order: [Int?]) -> Notebook {
     uniqueKeysWithValues: order.enumerated().compactMap { i, old in old.map { ($0, i) } })
   var next = notebook
   next.practiceLinks = notebook.practiceLinks?.compactMap { link in
-    guard let source = destinations[link.source], let page = destinations[link.page] else { return nil }
+    guard let source = destinations[link.source], let page = destinations[link.page] else {
+      return nil
+    }
     var moved = link; moved.source = source; moved.page = page; return moved
   }
   next.minimumPages = max(1, order.count)

@@ -351,13 +351,19 @@ export function studyContent(pop, problem) {
   const hint = action("Hint", () => {
     stop();
     const hints = globalThis.GridnoteSolve.hints(input.value, problem.code);
-    if (!hints.length) { out.textContent = "Enter an exercise first."; return; }
+    if (!hints.length) {
+      out.textContent = "Enter an exercise first.";
+      return;
+    }
     out.textContent = "Hint " + (hintIndex + 1) + " of " + hints.length + " · " + hints[hintIndex++];
     hint.textContent = "Next hint";
     hint.disabled = hintIndex >= hints.length;
   });
   input.addEventListener("input", () => {
-    hintIndex = 0; hint.disabled = false; hint.textContent = "Hint"; out.replaceChildren();
+    hintIndex = 0;
+    hint.disabled = false;
+    hint.textContent = "Hint";
+    out.replaceChildren();
   });
   action("Solve", local);
   if (localTutor) {

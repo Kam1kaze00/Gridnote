@@ -109,24 +109,35 @@ final class LauncherController: NSWindowController, WKScriptMessageHandler, WKNa
       cardHeight = CGFloat(height)
       fitCard()
     case "search":
-      guard let query = values["query"], !query.isEmpty, query.count <= 200, let token = values["token"] else { return }
-      queryToken = token; results = []; searchQueue.cancelAllOperations(); searchQueue.maxConcurrentOperationCount = 1
+      guard let query = values["query"], !query.isEmpty, query.count <= 200,
+        let token = values["token"]
+      else { return }
+      queryToken = token; results = []; searchQueue.cancelAllOperations();
+      searchQueue.maxConcurrentOperationCount = 1
       let operation = BlockOperation()
       operation.addExecutionBlock { [weak operation, weak self] in
         let hits = try? NotebookStorage().search(query) { operation?.isCancelled != false }
         DispatchQueue.main.async {
           guard let self, self.queryToken == token else { return }
           self.results = hits ?? []
-          let rows: [[String:Any]] = self.results.enumerated().map { index,hit in
-            ["key":index,"title":hit.url.deletingPathExtension().lastPathComponent,"text":hit.text,"page":Int(hit.y/paperSize.height)]
+          let rows: [[String: Any]] = self.results.enumerated().map { index, hit in
+            [
+              "key": index, "title": hit.url.deletingPathExtension().lastPathComponent,
+              "text": hit.text, "page": Int(hit.y / paperSize.height),
+            ]
           }
-          self.web.callAsyncJavaScript("window.launcherView.matches(token,rows,message)",arguments:["token":token,"rows":rows,"message":hits == nil ? "Couldn’t search the notebooks." : ""],in:nil,in:.page,completionHandler:nil)
+          self.web.callAsyncJavaScript(
+            "window.launcherView.matches(token,rows,message)",
+            arguments: [
+              "token": token, "rows": rows,
+              "message": hits == nil ? "Couldn’t search the notebooks." : "",
+            ], in: nil, in: .page, completionHandler: nil)
         }
       }
       searchQueue.addOperation(operation)
     case "match":
       guard let raw = values["token"], let i = Int(raw), results.indices.contains(i) else { return }
-      let hit = results[i]; start("match-"+String(Double(hit.y)),hit.url)
+      let hit = results[i]; start("match-" + String(Double(hit.y)), hit.url)
     case "update": ReleaseUpdates.shared.check(nil)
     case "open": openDocument(nil)
     case "continue", "new": start(action, nil)

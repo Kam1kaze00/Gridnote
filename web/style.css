@@ -1,3 +1,5 @@
+#practice-again {position:absolute;z-index:2;color:#f2fffb;background:#244b42;border:1px solid #8bbeb0;border-radius:6px;padding:4px 8px;width:104px;height:28px;font-weight:600}
+@media(pointer:coarse){#practice-again{width:116px;height:44px}}
 .practice-sheets {display:flex;gap:8px}
 .practice-sheets > div {flex:1;min-width:0}
 .practice-sheets canvas {display:block;width:100%;height:auto;margin-top:4px}

@@ -255,18 +255,38 @@
   }
   // Handle the introductory circuit only when the supply and both resistor values are explicit.
   function seriesCurrent(text) {
-    if (!/\bseries\b/i.test(text) || !/\bcurrent\b/i.test(text) || /\b(parallel|capacitor|inductor|diode|AC|internal resistance)\b/i.test(text)) return null;
-    const quantities = Array.from(text.matchAll(/([+-]?\d+(?:\.\d+)?)\s*(mV|V(?:olts?)?|kΩ|Ω|kiloohms?|ohms?)(?![a-zA-ZΩ])/gi));
-    const supplies = quantities.filter(m=>/v$/i.test(m[2]) || /^volt/i.test(m[2]));
-    const resistors = quantities.filter(m=>/ohm|Ω/i.test(m[2]));
-    if (supplies.length !== 1 || resistors.length !== 2 || /\b(three|four|third|fourth)\b/i.test(text)) return null;
-    const r = resistors.map(m=>Number(m[1]) * (/^k/i.test(m[2])?1000:1));
-    const voltage = Number(supplies[0][1]) * (/^mV$/i.test(supplies[0][2]) ? 0.001 : 1), total=r[0]+r[1];
-    if (!r.every(n=>n>0) || !Number.isFinite(total) || !Number.isFinite(voltage)) return null;
-    const current = voltage/total;
-    return {kind:"Equation",steps:["In series, the resistances add: "+fmt(r[0])+" Ω + "+fmt(r[1])+" Ω = "+fmt(total)+" Ω.",
-      "Use Ohm’s law: I = V/R = "+fmt(voltage)+" V / "+fmt(total)+" Ω."],
-      answer: Math.abs(current)<1 && current!==0 ? fmt(current*1000)+" mA" : fmt(current)+" A"};
+    if (
+      !/\bseries\b/i.test(text) ||
+      !/\b(?:find|calculate|determine|compute|what(?:\s+is)?|how\s+much)\s+(?:(?:the|circuit|total|electric)\s+)*current\b/i.test(text) ||
+      /\b(parallel|capacitor|inductor|diode|AC|internal resistance)\b/i.test(text)
+    )
+      return null;
+    const quantities = Array.from(
+      text.matchAll(/([+-]?\d+(?:\.\d+)?)\s*(mV|V(?:olts?)?|kΩ|Ω|kiloohms?|ohms?)(?![a-zA-ZΩ])/gi),
+    );
+    const supplies = quantities.filter((m) => /v$/i.test(m[2]) || /^volt/i.test(m[2]));
+    const resistors = quantities.filter((m) => /ohm|Ω/i.test(m[2]));
+    if (supplies.length !== 1 || resistors.length !== 2 || /\b(three|four|third|fourth)\b/i.test(text))
+      return null;
+    const r = resistors.map((m) => Number(m[1]) * (/^k/i.test(m[2]) ? 1000 : 1));
+    const voltage = Number(supplies[0][1]) * (/^mV$/i.test(supplies[0][2]) ? 0.001 : 1),
+      total = r[0] + r[1];
+    if (!r.every((n) => n > 0) || !Number.isFinite(total) || !Number.isFinite(voltage)) return null;
+    const current = voltage / total;
+    return {
+      kind: "Equation",
+      steps: [
+        "In series, the resistances add: " +
+          fmt(r[0]) +
+          " Ω + " +
+          fmt(r[1]) +
+          " Ω = " +
+          fmt(total) +
+          " Ω.",
+        "Use Ohm’s law: I = V/R = " + fmt(voltage) + " V / " + fmt(total) + " Ω.",
+      ],
+      answer: Math.abs(current) < 1 && current !== 0 ? fmt(current * 1000) + " mA" : fmt(current) + " A",
+    };
   }
   function solve(text, code = false) {
     if (typeof text !== "string" || !text.trim() || text.length > 16000)
@@ -396,21 +416,34 @@
   function hints(text, code) {
     const value = text.trim();
     if (!value) return [];
-    if (code) return ["Identify the inputs, variables, and the statement you need to explain.",
-      "Trace how each statement changes those variables. Use a small example if an input is missing.",
-      "Check the last expression or output against your trace."];
+    if (code)
+      return [
+        "Identify the inputs, variables, and the statement you need to explain.",
+        "Trace how each statement changes those variables. Use a small example if an input is missing.",
+        "Check the last expression or output against your trace.",
+      ];
     if (/\bseries\b/i.test(value) && /resistor|resistance|ohm|Ω/i.test(value))
-      return ["The same current flows through each resistor in series.",
+      return [
+        "The same current flows through each resistor in series.",
         "Add the individual resistances to find the total resistance.",
-        "Use Ohm’s law, V = IR, with the supply voltage and total resistance."];
-    if (value.includes("=")) return ["Identify the unknown and which terms contain it.",
-      "Simplify each side, then apply the same operation to both sides to isolate the unknown.",
-      "Substitute your result into the original equation to check it."];
-    if (math(value)) return ["Group the terms inside parentheses first.",
-      "Evaluate powers, then multiplication and division, before adding or subtracting."];
-    return ["Identify the quantity or relationship the question asks for.",
+        "Use Ohm’s law, V = IR, with the supply voltage and total resistance.",
+      ];
+    if (value.includes("="))
+      return [
+        "Identify the unknown and which terms contain it.",
+        "Simplify each side, then apply the same operation to both sides to isolate the unknown.",
+        "Substitute your result into the original equation to check it.",
+      ];
+    if (math(value))
+      return [
+        "Group the terms inside parentheses first.",
+        "Evaluate powers, then multiplication and division, before adding or subtracting.",
+      ];
+    return [
+      "Identify the quantity or relationship the question asks for.",
       "List the givens with their units and choose a relationship that connects them to the unknown.",
-      "Check the units and whether the result is reasonable."];
+      "Check the units and whether the result is reasonable.",
+    ];
   }
   global.GridnoteSolve = { solve, prompt, readInk, hints };
 })(globalThis);

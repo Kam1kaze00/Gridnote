@@ -25,7 +25,7 @@ Gridnote quietly checks for a newer release when it opens. A small **Update** bu
 
 ## Practice and review
 
-- Select a question or a region of a worksheet and choose **Practice Again** from the selection menu. Write on the new grid page, then choose **Compare** in the footer. Select the original question again to reopen an earlier attempt.
+- Select a question or a region of a worksheet and tap **Practice Again** beside the selection. The same action is available in its corner menu. Write on the new grid page, then choose **Compare** in the footer. Select the original question again to reopen an earlier attempt.
 - Open **Solve** and choose **Hint** for one step at a time. Choose **Solve** inside the panel when you want the answer.
 - Choose **Writer → Favorite pens** to save a tip, ink color and width. The three saved combinations appear in the Writer palette. Saving a fourth moves it to the front and replaces the oldest slot.
 - Search in the launcher to jump to typed notes, table cells and selectable PDF text in local notebooks.

@@ -175,9 +175,13 @@ export async function loadRecord(id) {
   return { ...backup, book: { ...backup.book, revision }, storedRevision, recovered: true };
 }
 export async function searchRecord(id) {
-  const record=await get("books",id) ?? await get("recovery",id);
-  if(!record?.book)return null;
-  return {...record.book,sourcePDF:record.book.sourcePDF || (record.book.pdfRef ? await get("assets",record.book.pdfRef):null)};
+  const record = (await get("books", id)) ?? (await get("recovery", id));
+  if (!record?.book) return null;
+  return {
+    ...record.book,
+    sourcePDF:
+      record.book.sourcePDF || (record.book.pdfRef ? await get("assets", record.book.pdfRef) : null),
+  };
 }
 export async function library() {
   const db = await database;

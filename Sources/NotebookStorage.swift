@@ -77,31 +77,45 @@ final class NotebookStorage {
   struct SearchHit { let url: URL; let text: String; let y: CGFloat }
   func search(_ needle: String, cancelled: () -> Bool) throws -> [SearchHit] {
     let folder = directory.appendingPathComponent("Notebooks")
-    let managed = (try? FileManager.default.contentsOfDirectory(at:folder, includingPropertiesForKeys:nil)) ?? []
-    let recent = (try loadSession()).positions.keys.map { URL(fileURLWithPath:$0) }
-    let urls = Set((managed + recent).map { $0.standardizedFileURL }).filter { $0.pathExtension.lowercased()=="gridnote" }
+    let managed =
+      (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
+      ?? []
+    let recent = (try loadSession()).positions.keys.map { URL(fileURLWithPath: $0) }
+    let urls = Set((managed + recent).map { $0.standardizedFileURL }).filter {
+      $0.pathExtension.lowercased() == "gridnote"
+    }
     var hits = [SearchHit]()
-    for url in urls.sorted(by:{$0.path < $1.path}) {
-      if cancelled() || hits.count>=40 { break }
+    for url in urls.sorted(by: { $0.path < $1.path }) {
+      if cancelled() || hits.count >= 40 { break }
       guard let book = try? read(url) else { continue }
       func add(_ text: String, _ y: CGFloat) {
-        if hits.count<40, text.localizedCaseInsensitiveContains(needle) {
-          hits.append(SearchHit(url:url,text:String(text.prefix(220)),y:max(0,y)))
+        if hits.count < 40, text.localizedCaseInsensitiveContains(needle) {
+          hits.append(SearchHit(url: url, text: String(text.prefix(220)), y: max(0, y)))
         }
       }
       for o in book.objects {
         if let table = o.table {
-          for (i,text) in table.cells.enumerated() { add(text,o.frame.minY + CGFloat(i/table.columns)*o.frame.height/CGFloat(table.rows)) }
-        } else if case .text(let text,_,_) = o.content {
-          let lines = text.components(separatedBy:"\n")
-          for (i,line) in lines.enumerated() { add(line,o.frame.minY+CGFloat(i)*o.frame.height/CGFloat(lines.count)) }
+          for (i, text) in table.cells.enumerated() {
+            add(
+              text, o.frame.minY + CGFloat(i / table.columns) * o.frame.height / CGFloat(table.rows)
+            )
+          }
+        } else if case .text(let text, _, _) = o.content {
+          let lines = text.components(separatedBy: "\n")
+          for (i, line) in lines.enumerated() {
+            add(line, o.frame.minY + CGFloat(i) * o.frame.height / CGFloat(lines.count))
+          }
         }
       }
-      if let data = book.sourcePDF, let pdf = PDFDocument(data:data) {
+      if let data = book.sourcePDF, let pdf = PDFDocument(data: data) {
         for p in 0..<book.sourcePages {
-          if cancelled() || hits.count>=40 { break }
-          let area = CGRect(x:0,y:CGFloat(p)*paperSize.height,width:paperSize.width,height:paperSize.height)
-          for line in selectablePDFLines(book,page:p,area:area,document:pdf) { add(line.text,line.frame.minY) }
+          if cancelled() || hits.count >= 40 { break }
+          let area = CGRect(
+            x: 0, y: CGFloat(p) * paperSize.height, width: paperSize.width, height: paperSize.height
+          )
+          for line in selectablePDFLines(book, page: p, area: area, document: pdf) {
+            add(line.text, line.frame.minY)
+          }
         }
       }
     }
@@ -186,7 +200,11 @@ final class NotebookStorage {
       })
     else { throw StorageError("This notebook contains invalid table or page data.") }
     let count = notebook.usedPages
-    guard (notebook.practiceLinks ?? []).allSatisfy({ $0.page != $0.source && (0..<count).contains($0.page) && (0..<count).contains($0.source) }) else {
+    guard
+      (notebook.practiceLinks ?? []).allSatisfy({
+        $0.page != $0.source && (0..<count).contains($0.page) && (0..<count).contains($0.source)
+      })
+    else {
       throw StorageError("This notebook contains an invalid practice page link.")
     }
     return notebook

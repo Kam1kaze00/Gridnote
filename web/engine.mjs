@@ -677,9 +677,6 @@ export function validate(book) {
         book.minimumPages > 100000))
   )
     throw Error("Unsupported or damaged notebook.");
-  if (book.practiceLinks != null && (!Array.isArray(book.practiceLinks) ||
-      book.practiceLinks.some(link => !link || ![link.source,link.page].every(p => Number.isInteger(p) && p >= 0 && p < pageCount(book)) || link.source === link.page)))
-    throw Error("Invalid practice page link.");
   const coordinate = (value) => Number.isFinite(value) && Math.abs(value) <= 100000 * H;
   const pair = (p) => Array.isArray(p) && p.length === 2 && p.every(coordinate);
   const color = (c) => [c?.r, c?.g, c?.b].every(v => Number.isFinite(v) && v >= 0 && v <= 1);
@@ -777,6 +774,25 @@ export function validate(book) {
   if (book.pagePaper) book.pagePaper = Object.fromEntries(
     Object.entries(book.pagePaper).map(([n, p]) => [n, paperSettings(p)]),
   );
+  if (book.practiceLinks != null) {
+    const count = pageCount(book);
+    const validPage = (p) => Number.isInteger(p) && p >= 0 && p < count;
+    if (
+      !Array.isArray(book.practiceLinks) ||
+      book.practiceLinks.some(
+        (link) =>
+          !link ||
+          !validPage(link.source) ||
+          !validPage(link.page) ||
+          link.source === link.page ||
+          (link.question != null && !checkFrame(link.question)) ||
+          (link.selectedIDs != null &&
+            (!Array.isArray(link.selectedIDs) ||
+              !link.selectedIDs.every((id) => typeof id === "string"))),
+      )
+    )
+      throw Error("Invalid practice page link.");
+  }
   return book;
 }
 function clipInk(o, top, bottom) {

@@ -5,9 +5,14 @@ struct FavoritePen: Codable, Equatable {
   let width: Double
   let color: Int
   let finish: String
-  var label: String { "\(InkColor.colors[color].0) \(tip.lowercased()) · \(String(format: "%.1f", width)) pt" }
-  static let initial = [FavoritePen(tip:"Pen",width:1.8,color:0,finish:"Inked"),
-    FavoritePen(tip:"Fineliner",width:1,color:2,finish:"Inked"),FavoritePen(tip:"Brush",width:3.4,color:3,finish:"Inked")]
+  var label: String {
+    "\(InkColor.colors[color].0) \(tip.lowercased()) · \(String(format: "%.1f", width)) pt"
+  }
+  static let initial = [
+    FavoritePen(tip: "Pen", width: 1.8, color: 0, finish: "Inked"),
+    FavoritePen(tip: "Fineliner", width: 1, color: 2, finish: "Inked"),
+    FavoritePen(tip: "Brush", width: 3.4, color: 3, finish: "Inked"),
+  ]
 }
 enum WritingTip: String, CaseIterable {
   case pen = "Pen", brush = "Brush", fineliner = "Fineliner", fountain = "Fountain", pencil = "Pencil"
@@ -221,19 +226,30 @@ final class PenPreferences {
   var favoritePens: [FavoritePen] {
     guard let data = defaults.data(forKey: "FavoritePens"),
       let pens = try? JSONDecoder().decode([FavoritePen].self, from: data),
-      pens.count == 3, pens.allSatisfy({WritingTip(rawValue:$0.tip) != nil && (0.7...6).contains($0.width) && InkColor.colors.indices.contains($0.color)}) else { return FavoritePen.initial }
+      pens.count == 3,
+      pens.allSatisfy({
+        WritingTip(rawValue: $0.tip) != nil && (0.7...6).contains($0.width)
+          && InkColor.colors.indices.contains($0.color)
+      })
+    else { return FavoritePen.initial }
     return pens
   }
-  var currentPen: FavoritePen { FavoritePen(tip:nib.rawValue,width:width,color:colorIndex,finish:nib == .brush ? brushFinish.rawValue : "Inked") }
+  var currentPen: FavoritePen {
+    FavoritePen(
+      tip: nib.rawValue, width: width, color: colorIndex,
+      finish: nib == .brush ? brushFinish.rawValue : "Inked")
+  }
   func saveFavorite() {
     let list = Array(([currentPen] + favoritePens.filter { $0 != currentPen }).prefix(3))
-    if let data = try? JSONEncoder().encode(list) { defaults.set(data,forKey:"FavoritePens") }
+    if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: "FavoritePens") }
   }
   func useFavorite(_ index: Int) {
     let pens = favoritePens
-    guard pens.indices.contains(index), let tip = WritingTip(rawValue:pens[index].tip) else { return }
+    guard pens.indices.contains(index), let tip = WritingTip(rawValue: pens[index].tip) else {
+      return
+    }
     let pen = pens[index]; nib = tip; width = pen.width; colorIndex = pen.color
-    if let finish = BrushFinish(rawValue:pen.finish) { brushFinish = finish }
+    if let finish = BrushFinish(rawValue: pen.finish) { brushFinish = finish }
   }
   var nib: WritingTip {
     get {
@@ -264,7 +280,10 @@ final class PenPreferences {
       .eraser: ["EraserDiameter"],
     ]
     let common: [NoteTool: [String]] = [
-      .brush: ["FavoritePens", "InkColor", "WritingTip", "BrushFinish", "PenFlow", "PendingWriterTuning", "Width.Gel"] + WritingTip.allCases.map { "Width." + $0.rawValue },
+      .brush: [
+        "FavoritePens", "InkColor", "WritingTip", "BrushFinish", "PenFlow", "PendingWriterTuning",
+        "Width.Gel",
+      ] + WritingTip.allCases.map { "Width." + $0.rawValue },
       .selector: ["SelectionMode", "SelectionMask", "AlignmentGuides"],
       .eraser: ["EraseMode"],
       .text: ["TextSize", "TextAlignment", "TextColor", "CodeBlocks", "TextTraits"],
@@ -460,6 +479,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
   var cleanReference: ((NoteObject)->Void)?
   private var referenceRegion: CGRect?
   private let selectionCorner = NSButton()
+  private let practiceButton = NSButton()
   private let rotationHandle = SelectionTurnButton()
   private var rotationStart: (object:NoteObject, before:[NoteObject], point:CGPoint, changed:Bool)?
   private var layersPopover: NSPopover?
@@ -2214,21 +2234,31 @@ extension NoteCanvas {
       from: notebook.objects, to: list,
       name: restore ? "Restore Paper Background" : "Remove Paper Background")
   }
-  @objc private func openPractice(_ sender:NSMenuItem) { setSelection([]); chooseTool(.brush); visitPractice?(sender.tag) }
+  @objc private func openPractice(_ sender: NSMenuItem) {
+    setSelection([]); chooseTool(.brush); visitPractice?(sender.tag)
+  }
   @objc func practiceAgain(_ sender: Any?) {
     guard let area = referenceRegion ?? selectedBounds, area.width > 0, area.height > 0,
-      let png = selectionSnapshot() else { return }
+      let png = selectionSnapshot()
+    else { return }
     let from = max(0, Int(floor(area.minY / paperSize.height)))
     let page = max(from + 1, notebook.usedPages)
     guard page < 99_999 else { NSSound.beep(); return }
     let factor = min(1, (paperSize.width - 88) / area.width, paperSize.height * 0.52 / area.height)
-    let frame = CGRect(x: 54, y: CGFloat(page) * paperSize.height + 24, width: area.width * factor, height: area.height * factor)
+    let frame = CGRect(
+      x: 54, y: CGFloat(page) * paperSize.height + 24, width: area.width * factor,
+      height: area.height * factor)
     var next = notebook
     next.minimumPages = page + 1
     next.objects.append(NoteObject(frame: frame, content: .image(png)))
     var designs = next.pagePaper ?? [:]; designs[page] = PaperDesign(); next.pagePaper = designs
-    next.practiceLinks = (next.practiceLinks ?? []) + [PracticeLink(source: from, page: page,
-      question:area.offsetBy(dx:0,dy:-CGFloat(from)*paperSize.height),selectedIDs:Array(selection))]
+    next.practiceLinks =
+      (next.practiceLinks ?? []) + [
+        PracticeLink(
+          source: from, page: page,
+          question: area.offsetBy(dx: 0, dy: -CGFloat(from) * paperSize.height),
+          selectedIDs: Array(selection))
+      ]
     let old = notebook.usedPages
     let order = (0...page).map { $0 < old ? Optional($0) : nil }
     applyPageOrder(next, order: order, name: "Practice Again")
@@ -2266,7 +2296,7 @@ extension NoteCanvas {
   }
   func handlesSelectionControl(at point: CGPoint) -> Bool {
     return rotationStart != nil
-      || [rotationHandle, selectionCorner].contains {
+      || [rotationHandle, selectionCorner, practiceButton].contains {
         !$0.isHidden && $0.frame.contains(point)
       }
   }
@@ -2281,6 +2311,13 @@ extension NoteCanvas {
       b.layer?.backgroundColor = NSColor(srgbRed: 0.13, green: 0.28, blue: 0.25, alpha: 1).cgColor;
       b.contentTintColor = .white; b.isHidden = true; addSubview(b)
     }
+    practiceButton.title = "Practice Again"
+    practiceButton.target = self; practiceButton.action = #selector(practiceAgain(_:))
+    practiceButton.setAccessibilityLabel("Practice Again")
+    practiceButton.isBordered = false; practiceButton.wantsLayer = true
+    practiceButton.layer?.backgroundColor = selectionCorner.layer?.backgroundColor
+    practiceButton.contentTintColor = .white; practiceButton.isHidden = true;
+    addSubview(practiceButton)
     selectionCorner.target = self; selectionCorner.action = #selector(cornerMenu(_:))
     rotationHandle.toolTip = "Drag to rotate. Click for an exact angle."
     rotationHandle.begin = { [weak self] e in
@@ -2321,7 +2358,8 @@ extension NoteCanvas {
   private func updateSelectionButtons() {
     let show = active && effectiveTool == .selector && editing == nil
     guard show, let f = referenceRegion ?? selectedBounds, visibleRect.intersects(f) else {
-      selectionCorner.isHidden = true; rotationHandle.isHidden = true; return
+      selectionCorner.isHidden = true; practiceButton.isHidden = true;
+      rotationHandle.isHidden = true; return
     }
     let k = max(0.1, scale), v = visibleRect
     func place(_ b: NSButton, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat) {
@@ -2333,6 +2371,12 @@ extension NoteCanvas {
       b.layer?.cornerRadius = b === rotationHandle ? 12 / k : 5 / k; b.isHidden = false
     }
     place(selectionCorner, f.maxX + 15 / k, f.minY - 18 / k, 30)
+    if rotationStart == nil && f.maxY + 32 / k < v.maxY && v.width * k > 108 {
+      place(practiceButton, f.minX + 52 / k, f.maxY + 19 / k, 104)
+      practiceButton.font = .systemFont(ofSize: 12 / k, weight: .medium)
+    } else {
+      practiceButton.isHidden = true
+    }
     if referenceRegion == nil, let o = selectedObject {
       let a = (o.rotation ?? 0) * .pi / 180, reach = o.uprightFrame.height / 2 + 22 / k
       var x = f.midX + sin(a) * reach, y = f.midY - cos(a) * reach
@@ -2340,6 +2384,9 @@ extension NoteCanvas {
         x = f.midX - sin(a) * reach; y = f.midY + cos(a) * reach
       }
       place(rotationHandle, x, y, 24)
+      if rotationHandle.frame.insetBy(dx: -3 / k, dy: -3 / k).intersects(practiceButton.frame) {
+        practiceButton.isHidden = true
+      }
     } else {
       rotationHandle.isHidden = true
     }
@@ -2352,12 +2399,18 @@ extension NoteCanvas {
     }
     add("Practice Again", #selector(practiceAgain(_:)))
     if let area = referenceRegion ?? selectedBounds {
-      let source = max(0,Int(floor(area.minY / paperSize.height)))
-      let local = area.offsetBy(dx:0,dy:-CGFloat(source)*paperSize.height)
+      let source = max(0, Int(floor(area.minY / paperSize.height)))
+      let local = area.offsetBy(dx: 0, dy: -CGFloat(source) * paperSize.height)
       for link in notebook.practiceLinks ?? [] where link.source == source {
         let sameIDs = !selection.isEmpty && Set(link.selectedIDs ?? []) == selection
-        if sameIDs || link.question?.insetBy(dx:-3,dy:-3).contains(local) == true {
-          let item = menu.addItem(withTitle:"Open attempt · Page " + String(link.page+1),action:#selector(openPractice(_:)),keyEquivalent:"")
+        let sameRegion = link.question.map {
+          abs($0.minX-local.minX)<4 && abs($0.minY-local.minY)<4 &&
+          abs($0.width-local.width)<6 && abs($0.height-local.height)<6
+        } ?? false
+        if sameIDs || sameRegion {
+          let item = menu.addItem(
+            withTitle: "Open attempt · Page " + String(link.page + 1),
+            action: #selector(openPractice(_:)), keyEquivalent: "")
           item.target = self; item.tag = link.page
         }
       }

@@ -65,7 +65,9 @@ final class GridnoteDelegate: NSObject, NSApplicationDelegate {
     editor.window?.makeKeyAndOrderFront(nil)
     switch action {
     case let action where action.hasPrefix("match-"):
-      if let url, let y = Double(action.dropFirst(6)) { editor.openFile(url); if editor.notebookURL == url { editor.showSearchHit(y) } }
+      if let url, let y = Double(action.dropFirst(6)) {
+        editor.openFile(url); if editor.notebookURL == url { editor.showSearchHit(y) }
+      }
     case "open": if let url { editor.openFile(url) }
     case "new": editor.newNotebook(nil)
     default: if editor.notebookURL == nil { editor.restoreLastNotebook() }
