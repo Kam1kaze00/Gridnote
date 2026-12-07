@@ -25,7 +25,7 @@ Gridnote quietly checks for a newer release when it opens. A small **Update** bu
 
 ## Practice and review
 
-These study tools are available in the 2.0 source build. The current desktop downloads and hosted web app are version 1.9.5.
+Gridnote 2.0 adds five ways to practice and review your work.
 
 - Select a question or a region of a worksheet and tap **Practice Again** beside the selection. The same action is available in its corner menu. Write on the new grid page, then choose **Compare** in the footer. Select the original question again to reopen an earlier attempt.
 - Open **Solve** and choose **Hint** for one step at a time. Choose **Solve** inside the panel when you want the answer.
