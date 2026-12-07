@@ -158,7 +158,30 @@ func pagesThrough(_ bottom: CGFloat) -> Int {
   return Int(ceil(pages - 4 * max(1, abs(pages)).ulp))
 }
 
+struct PracticeLink: Codable, Equatable {
+  var source: Int
+  var page: Int
+  var question: CGRect?
+  var selectedIDs: [UUID]?
+
+  func comparisonArea(on page: Int, objects: [NoteObject]) -> CGRect {
+    let top = CGFloat(page) * paperSize.height
+    let sheet = CGRect(origin: CGPoint(x: 0, y: top), size: paperSize)
+    let questionArea = page == source ? question?.offsetBy(dx: 0, dy: top) : nil
+    var area = questionArea?.intersection(sheet) ?? .null
+    for item in objects where item.frame.intersects(sheet) {
+      if let questionArea, item.frame.minY < questionArea.minY - 4 { continue }
+      area = area.union(item.frame.intersection(sheet))
+    }
+    guard !area.isNull, area.width > 0, area.height > 0 else { return sheet }
+    let dx = max(12, (144 - area.width) / 2), dy = max(12, (90 - area.height) / 2)
+    return area.insetBy(dx: -dx, dy: -dy).intersection(sheet)
+  }
+}
+
 struct Notebook: Codable {
+  var practiceLinks: [PracticeLink]?
+  var continuation: WritingSpot?
   var version = 1
   var id = UUID()
   var revision: UInt64 = 0

@@ -23,6 +23,16 @@ Gridnote quietly checks for a newer release when it opens. A small **Update** bu
 
 ![Gridnote launcher with Continue notebook, New notebook and Open file](docs/images/launcher.png)
 
+## Practice and review
+
+Gridnote 2.0 adds five ways to practice and review your work.
+
+- Select a question or a region of a worksheet and tap **Practice Again** beside the selection. The same action is available in its corner menu. Write on the new grid page, then choose **Compare** in the footer. Select the original question again to reopen an earlier attempt.
+- Open **Solve** and choose **Hint** for one step at a time. Choose **Solve** inside the panel when you want the answer.
+- Choose **Writer → Favorite pens** to save a tip, ink color and width. The three saved combinations appear in the Writer palette. Saving a fourth moves it to the front and replaces the oldest slot.
+- Search in the launcher to jump to typed notes, table cells and selectable PDF text in local notebooks.
+- Choose **Continue on another device** in File on Mac or the notebook menu on iPad and web. Transfer the editable file and open it on the other device. Each import gets its own copy and restores the writing position and zoom.
+
 ## Work on a page
 
 - **Write.** Press **Q** for Writer. Choose **Pen** for ballpoint notes, **Fineliner** for diagrams, **Fountain** for broad and fine diagonals, **Brush** for pressure-sensitive strokes or **Pencil** for graphite shading. Brush has Inked and Dry finishes. Tap Writer to set each tip’s width or adjust how it responds to your hand. Pen also has an **Ink flow** control.
@@ -31,6 +41,8 @@ Gridnote quietly checks for a newer release when it opens. A small **Update** bu
 - **Add the exercise.** Paste a screenshot, import an image or open a PDF. On a tablet or phone, you can photograph and crop an exercise directly into the current page.
 - **Work it out.** Add a highlighter mark, table, code block or shape. Drag **Shapes → X–Y axes** to lay out a graph. Use **Solve** to review a supported equation or code snippet. You can correct what the app reads before using the result.
 - **Organize and share.** Choose grid, ruled, dotted or plain paper. Open **Pages** to add or move sheets. **Clear Writing** removes Writer strokes on the current page. **Preview PDF**, **Export PDF** and the system share sheet use the same A4 page breaks.
+
+**Copying mixed Hebrew and English from a PDF.** On iPad, use **Export PDF** for Apple readers or choose **Export PDF for Firefox** from the notebook menu for a Firefox reader. Check copied equations against the page, especially comparison signs and the order of numbers and units. [Test results and known limits](https://github.com/Kam1kaze00/Gridnote/issues/39#issuecomment-7484703632) · [Standard iPad sample](Tests/fixtures/ipad-mixed-language-standard.pdf) · [Firefox iPad sample](Tests/fixtures/ipad-mixed-language-firefox.pdf)
 
 ![An equation, linked loops and small mathematical symbols drawn with five Writer tips and both brush finishes on grid paper](docs/images/writer-tips.png)
 

@@ -181,6 +181,7 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
       }
     }
     referenceDock.visibility={ [weak self] open in self?.displayReferences(open) }
+    canvas.visitPractice = { [weak self] p in self?.jumpToPage(p) }
     canvas.pinReference={ [weak self] data,name in self?.referenceDock.pin(data,name:name) }
     canvas.cleanReference={ [weak self] o in self?.referenceDock.clean(o) }
     referenceDock.isHidden=true
@@ -292,9 +293,9 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     }
     palette = chromeStack(colorButtons, spacing: 0)
     paletteButton = ChromeButton(
-      symbol: "paintpalette", target: self, action: #selector(togglePalette(_:)))
-    paletteButton.setAccessibilityLabel("Toggle color palette")
-    paletteButton.toolTip = "Show or hide ink colors"
+      symbol: "paintpalette", target: self, action: #selector(choosePalette(_:)))
+    paletteButton.setAccessibilityLabel("Ink palette")
+    paletteButton.toolTip = "Choose ink and favorite pens"
     let image = ChromeButton(
       symbol: "photo.badge.plus", target: self, action: #selector(importImage(_:)))
     image.setAccessibilityLabel("Import image")
@@ -390,6 +391,10 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     window?.makeFirstResponder(canvas)
   }
 
+  func showSearchHit(_ y: CGFloat) {
+    canvas.finishText()
+    resizeCanvas(at: CGPoint(x: 0, y: max(0, y - 24))); updatePage(); recordPosition()
+  }
   func jumpToPage(_ p: Int) {
     resizeCanvas(minimumPages: p + 2)
     let clip = scrollView.contentView
@@ -675,7 +680,16 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     if canonical == notebookURL { return }
     guard commitCurrent() else { return }
     let file = try storage.open(canonical, recovering: recovering)
-    showNotebook(file.notebook, at: canonical, recovered: file.recovered)
+    if let spot = file.notebook.continuation, spot.isValid {
+      var copy = file.notebook; copy.continuation = nil; copy.id = UUID()
+      let destination = try storage.localURL(
+        named: canonical.deletingPathExtension().lastPathComponent)
+      try storage.saveNow(copy, to: destination)
+      showNotebook(
+        copy, at: destination, position: ViewPosition(zoom: spot.zoom, x: spot.x, y: spot.y))
+    } else {
+      showNotebook(file.notebook, at: canonical, recovered: file.recovered)
+    }
   }
 
   func openFile(_ file: URL) {
@@ -743,6 +757,24 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
 
   @objc func saveNow(_ sender: Any?) { _ = checkpoint(force: true) }
 
+  @objc func continueOnDevice(_ sender: Any?) {
+    guard let url = notebookURL, let window else { return }
+    canvas.finishText(); canvas.finishGesture()
+    var copy = canvas.notebook; copy.continuation = currentSpot
+    let panel = NSSavePanel(); panel.allowedContentTypes = [.gridnote]
+    panel.nameFieldStringValue = url.deletingPathExtension().lastPathComponent + " – Continue"
+    panel.message =
+      "Open this editable copy on your other device to resume at the same position and zoom."
+    panel.beginSheetModal(for: window) { [weak self] response in
+      guard response == .OK, let output = panel.url else { return }
+      do {
+        guard output.standardizedFileURL != url.standardizedFileURL else {
+          throw StorageError("Choose a separate file for the copy.")
+        }
+        try JSONEncoder().encode(copy).write(to: output, options: .atomic)
+      } catch { self?.alert("Couldn’t save the transfer copy", error: error) }
+    }
+  }
   @objc func saveAs(_ sender: Any?) {
     guard let notebookURL else { return }
     canvas.finishText()
@@ -985,7 +1017,9 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
       solveButton.selected = false
       if settingsPopover?.contentViewController is StudyPanel { settingsPopover?.performClose(nil) }
     }
+    let changedPage = page != nextPage
     page = nextPage
+    if changedPage { updateTools() }
     pagesSidebar.update(canvas.notebook, current: page)
     pageLabel.stringValue = "Page \(page + 1)"
     paperButton?.caption =
@@ -1055,11 +1089,22 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
       if tool == .marker { button.textColor = markerColors[preferences.markerIndex].1.ns }
       button.selected = tool == canvas.effectiveTool
     }
-    selectionActions.isHidden = canvas.effectiveTool != .selector || !canvas.hasSelection
-    selectionActions.caption = "\(canvas.selectionCount) selected"
+    let selected = canvas.effectiveTool == .selector && canvas.hasSelection
+    selectionActions.isHidden = !selected && practiceHere == nil
+    selectionActions.caption = selected ? "\(canvas.selectionCount) selected" : "Compare"
     palette.isHidden = !preferences.paletteVisible
     paletteButton.selected = preferences.paletteVisible
+    let favorites = preferences.favoritePens
     for (index, button) in colorButtons.enumerated() {
+      button.isHidden = canvas.effectiveTool == .brush && index >= favorites.count
+      if canvas.effectiveTool == .brush {
+        if index < favorites.count {
+          let pen = favorites[index]; button.swatch = InkColor.colors[pen.color].1.ns
+          button.toolTip = pen.label; button.setAccessibilityLabel(pen.label);
+          button.selected = pen == preferences.currentPen
+        }
+        continue
+      }
       let marker = canvas.effectiveTool == .marker
       let item = (marker ? markerColors : InkColor.colors)[index]
       button.swatch = item.1.ns
@@ -1079,9 +1124,51 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     fitButton.selected = zoom <= 1.001
   }
 
+  @objc private func closePracticeCompare() { settingsPopover?.performClose(nil) }
+  @objc private func openPracticeOriginal(_ sender: NSButton) {
+    closePracticeCompare(); jumpToPage(sender.tag)
+  }
+  private var practiceHere: PracticeLink? {
+    canvas.notebook.practiceLinks?.last { $0.page == page }
+  }
   @objc private func showSelectionActions(_ sender: NSView) {
+    if let link = practiceHere, !(canvas.effectiveTool == .selector && canvas.hasSelection) {
+      let panel = NSViewController()
+      let row = chromeStack([], spacing: 8)
+      for (label, page) in [("Original working", link.source), ("Your attempt", link.page)] {
+        let image = NSImageView()
+        let area = CGRect(
+          x: 0, y: CGFloat(page) * paperSize.height, width: paperSize.width,
+          height: paperSize.height)
+        let objects = canvas.notebook.objects.filter { $0.frame.intersects(area) }
+        let crop = link.comparisonArea(on: page, objects: objects)
+        image.image = canvas.renderer.thumbnail(
+          canvas.notebook, page: page, objects: objects, width: 550, crop: crop)
+        image.imageScaling = .scaleProportionallyUpOrDown
+        image.imageAlignment = .alignTopLeft
+        image.widthAnchor.constraint(equalToConstant: 238).isActive = true
+        image.heightAnchor.constraint(equalToConstant: min(336, ceil(238 * crop.height / crop.width))).isActive = true
+        row.addArrangedSubview(
+          chromeStack([chromeLabel(label, size: 13), image], spacing: 4, horizontal: false))
+      }
+      let original = NSButton(
+        title: "Go to original", target: self, action: #selector(openPracticeOriginal(_:)))
+      original.tag = link.source
+      let back = NSButton(
+        title: "Back to practice", target: self, action: #selector(closePracticeCompare))
+      let content = chromeStack(
+        [row, chromeStack([original, back])], spacing: 5, horizontal: false)
+      content.edgeInsets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
+      panel.view = content
+      settingsPopover?.performClose(nil)
+      let popup = NSPopover(); popup.behavior = .transient; popup.contentViewController = panel
+      popup.contentSize = content.fittingSize; settingsPopover = popup
+      popup.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
+      return
+    }
     let menu = NSMenu()
     for (title, action) in [
+      ("Practice Again", #selector(NoteCanvas.practiceAgain(_:))),
       ("Copy", #selector(NoteCanvas.copy(_:))),
       ("Erase Selected Strokes", #selector(NoteCanvas.eraseSelectedStrokes(_:))),
       ("Delete Selection", #selector(NoteCanvas.delete(_:))),
@@ -1113,12 +1200,49 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
   }
   private func selectWithCurrentMode() { canvas.chooseTool(.selector) }
 
+  @objc private func choosePalette(_ sender: NSButton) {
+    let menu = NSMenu()
+    if canvas.effectiveTool == .brush {
+      for (i, pen) in preferences.favoritePens.enumerated() {
+        let item = menu.addItem(
+          withTitle: pen.label, action: #selector(recallPalettePen(_:)), keyEquivalent: "")
+        item.tag = i; item.target = self
+        item.state = pen == preferences.currentPen ? .on : .off
+      }
+      menu.addItem(.separator())
+    }
+    let colors = canvas.effectiveTool == .marker ? markerColors : InkColor.colors
+    for (i, color) in colors.enumerated() {
+      let item = menu.addItem(
+        withTitle: color.0, action: #selector(applyPaletteColor(_:)), keyEquivalent: "")
+      item.tag = i; item.target = self
+    }
+    menu.addItem(.separator())
+    menu.addItem(
+      withTitle: preferences.paletteVisible ? "Hide quick palette" : "Show quick palette",
+      action: #selector(togglePalette(_:)), keyEquivalent: ""
+    ).target = self
+    menu.popUp(positioning: nil, at: CGPoint(x: 0, y: sender.bounds.maxY), in: sender)
+  }
+  @objc private func recallPalettePen(_ item: NSMenuItem) {
+    preferences.useFavorite(item.tag); canvas.chooseTool(.brush)
+  }
+  @objc private func applyPaletteColor(_ item: NSMenuItem) {
+    if canvas.effectiveTool == .brush {
+      preferences.colorIndex = item.tag; canvas.refreshTool()
+    } else {
+      pickColor(colorButtons[item.tag])
+    }
+  }
   @objc func togglePalette(_ sender: Any?) {
     preferences.paletteVisible.toggle()
     updateTools()
   }
 
   @objc private func pickColor(_ sender: NSButton) {
+    if canvas.effectiveTool == .brush {
+      preferences.useFavorite(sender.tag); canvas.chooseTool(.brush); return
+    }
     if canvas.effectiveTool == .text {
       if canvas.editor != nil { canvas.chooseTool(.text) }
       canvas.changeFormat(table: false) { $0.color = InkColor.colors[sender.tag].1 }

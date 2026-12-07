@@ -274,6 +274,7 @@ async function main() {
       });
     }
     await tap(86, 287);
+    await page.locator(".study-actions").getByRole("button",{name:"Solve",exact:true}).click();
     assert.match(await page.locator(".study-answer").innerText(), /x = 4/);
     const hasTutor = ["http://127.0.0.1:48765", "http://127.0.0.1:8765", "http://localhost:8765"]
       .includes(new URL(page.url()).origin);

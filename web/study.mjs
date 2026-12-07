@@ -347,6 +347,24 @@ export function studyContent(pop, problem) {
       if (current === controller) { current = undefined; input.readOnly = false; ai.textContent = "Ask AI"; }
     }
   }
+  let hintIndex = 0;
+  const hint = action("Hint", () => {
+    stop();
+    const hints = globalThis.GridnoteSolve.hints(input.value, problem.code);
+    if (!hints.length) {
+      out.textContent = "Enter an exercise first.";
+      return;
+    }
+    out.textContent = "Hint " + (hintIndex + 1) + " of " + hints.length + " · " + hints[hintIndex++];
+    hint.textContent = "Next hint";
+    hint.disabled = hintIndex >= hints.length;
+  });
+  input.addEventListener("input", () => {
+    hintIndex = 0;
+    hint.disabled = false;
+    hint.textContent = "Hint";
+    out.replaceChildren();
+  });
   action("Solve", local);
   if (localTutor) {
     ai = action("Ask AI", () => {
@@ -395,5 +413,5 @@ export function studyContent(pop, problem) {
   if (problem.review) {
     out.textContent =
       "Check the recognized text against the image, then choose Solve.";
-  } else local();
+  } else out.textContent = "Choose Hint for a starting point or Solve for the answer.";
 }

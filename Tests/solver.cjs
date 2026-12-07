@@ -48,6 +48,11 @@ assert.equal(solve("Which load consumes more power?").kind, "Question");
 assert.equal(GridnoteSolve.readInk("5×+4=3"), "5x+4=3");
 assert.equal(GridnoteSolve.readInk("5y+4=3"), "5y+4=3");
 assert.equal(GridnoteSolve.readInk("5⋅4=20"), "5⋅4=20");
+const circuit="A 12 V supply drives two resistors in series, 220 Ω and 380 Ω. Find the current.";
+assert.equal(solve(circuit).answer,"20 mA");
+assert.equal(GridnoteSolve.hints(circuit).length,3);
+assert(!GridnoteSolve.hints(circuit).join(" ").includes("20 mA"));
+assert(!solve(circuit.replace("380 Ω","unknown"))?.answer);
 console.log(
   "PASS arithmetic precedence, real roots, degeneracies, partial snippets and unsupported inputs.",
 );

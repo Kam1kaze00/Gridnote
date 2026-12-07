@@ -7,8 +7,8 @@ settings:
   base:
     TARGETED_DEVICE_FAMILY: "2"
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.9.5"
-    CURRENT_PROJECT_VERSION: 20
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: 21
 targets:
   Gridnote:
     type: application
@@ -30,7 +30,10 @@ targets:
   GridnotePDFTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [PDFTests]
+    sources:
+      - PDFTests
+      - path: ../Tests/study-workflow.js
+        buildPhase: resources
     dependencies:
       - target: Gridnote
     settings:

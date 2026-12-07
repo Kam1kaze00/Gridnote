@@ -40,6 +40,12 @@ func arrangedPages(_ notebook: Notebook, order: [Int?]) -> Notebook {
   let destinations = Dictionary(
     uniqueKeysWithValues: order.enumerated().compactMap { i, old in old.map { ($0, i) } })
   var next = notebook
+  next.practiceLinks = notebook.practiceLinks?.compactMap { link in
+    guard let source = destinations[link.source], let page = destinations[link.page] else {
+      return nil
+    }
+    var moved = link; moved.source = source; moved.page = page; return moved
+  }
   next.minimumPages = max(1, order.count)
   var mapping = order.map { $0.flatMap { notebook.sourceIndex(on: $0) } ?? -1 }
   while mapping.last == -1 { mapping.removeLast() }

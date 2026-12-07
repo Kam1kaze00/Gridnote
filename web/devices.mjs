@@ -187,7 +187,7 @@ export function restore(tool) {
   if (!tool) prefs = {};
   else {
     const keys = {
-      brush: ["nib", "brushFinish", "usePressure", "penFlow", "width", "smoothing", "pressure", "ink"],
+      brush: ["favorites", "nib", "brushFinish", "usePressure", "penFlow", "width", "smoothing", "pressure", "ink"],
       selector: ["select", "guides", "mask"],
       eraser: ["erase", "diameter"],
       text: ["textSize", "textInk", "alignment", "textTraits", "code"],

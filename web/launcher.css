@@ -35,6 +35,11 @@
   flex: none; min-height: 28px; padding: 3px 9px; border-radius: 6px;
   border: 1px solid #4d706a; background: #273733; color: #a7e5d4; font: 600 12px/1.2 system-ui;
 }
+#notebook-search {box-sizing:border-box;width:100%;margin:10px 0 0;background:#192328;color:#edf4f2;border:1px solid #53636a;border-radius:6px;padding:7px 9px;font:inherit}
+#search-results {margin-top:5px;max-height:210px;overflow:auto;font:13px system-ui}
+#search-results button {align-items:flex-start;flex-direction:column;text-align:start;width:100%;margin-top:4px;padding:6px 9px;gap:1px}
+#search-results button span {overflow-wrap:anywhere}
+#search-results small {color:#b8ccc7}
 .start-card .identity { position: relative; }
 .start-card .update-badge { position: absolute; inset-inline-end: 0; top: 50%; transform: translateY(-50%); }
 @media (pointer: coarse) {

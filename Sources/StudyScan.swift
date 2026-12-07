@@ -46,9 +46,11 @@ func handwritingRegions(_ strokes: [NoteObject], on area: CGRect) -> [CGRect] {
   return groups.filter { $0.width >= 5 && $0.height >= 2 }.sorted { $0.minY < $1.minY }
 }
 
-func selectablePDFLines(_ notebook: Notebook, page: Int, area: CGRect) -> [StudyProblem] {
+func selectablePDFLines(_ notebook: Notebook, page: Int, area: CGRect, document: PDFDocument? = nil)
+  -> [StudyProblem]
+{
   guard let data = notebook.sourcePDF, let index = notebook.sourceIndex(on: page),
-    let source = PDFDocument(data: data)?.page(at: index),
+    let source = (document ?? PDFDocument(data: data))?.page(at: index),
     let ref = source.pageRef, let string = source.string, !string.isEmpty
   else { return [] }
   let crop = ref.getBoxRect(.cropBox)

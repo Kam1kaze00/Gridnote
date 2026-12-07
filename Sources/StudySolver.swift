@@ -24,6 +24,10 @@ final class StudySolver {
     js.objectForKeyedSubscript("GridnoteSolve")?.invokeMethod(
       "solve", withArguments: [text, code])?.toDictionary() as? [String: Any]
   }
+  func hints(_ text: String, code: Bool) -> [String] {
+    js.objectForKeyedSubscript("GridnoteSolve")?.invokeMethod(
+      "hints", withArguments: [text, code])?.toArray() as? [String] ?? []
+  }
   func candidates(
     _ notebook: Notebook, page: Int, done: @escaping ([StudyProblem], String?) -> Void
   ) {
@@ -211,7 +215,9 @@ final class StudySolver {
   }
 }
 
-final class StudyPanel: NSViewController {
+final class StudyPanel: NSViewController, NSTextViewDelegate {
+  private var hintIndex = 0
+  private var hintButton: NSButton!
   private let solver: StudySolver
   private let problem: StudyProblem?
   private let message: String
@@ -303,7 +309,9 @@ final class StudyPanel: NSViewController {
     ask.toolTip = "Send this exercise and its selected image using your ChatGPT plan"
     let copy = NSButton(title: "Copy", target: self, action: #selector(copyExercise(_:)))
     copy.toolTip = "Copy the exercise text and selected image"
-    let actions = chromeStack([solve, ask, copy], spacing: 5)
+    entry.delegate = self
+    hintButton = NSButton(title: "Hint", target: self, action: #selector(revealHint))
+    let actions = chromeStack([hintButton, solve, ask, copy], spacing: 3)
     actions.distribution = .fillEqually
     stack.addArrangedSubview(actions)
     actions.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
@@ -340,8 +348,21 @@ final class StudyPanel: NSViewController {
         ? "Enter the exercise to solve locally, or use Ask AI to read the selected image."
         : "Check the recognized text against the image, then click Solve."
     } else {
-      calculate()
+      resultView.string = "Choose Hint for a starting point or Solve for the answer."
     }
+  }
+  func textDidChange(_ notification: Notification) {
+    hintIndex = 0; hintButton.isEnabled = true; hintButton.title = "Hint"; resultView.string = ""
+  }
+  @objc private func revealHint() {
+    cancelAI()
+    let hints = solver.hints(entry.string, code: problem?.code ?? false)
+    guard hints.indices.contains(hintIndex) else {
+      resultView.string = "Enter an exercise first."; return
+    }
+    resultView.string = "Hint \(hintIndex + 1) of \(hints.count) · " + hints[hintIndex]
+    hintIndex += 1
+    hintButton.title = "Next hint"; hintButton.isEnabled = hintIndex < hints.count
   }
   @objc private func calculate() {
     cancelAI()

@@ -774,6 +774,25 @@ export function validate(book) {
   if (book.pagePaper) book.pagePaper = Object.fromEntries(
     Object.entries(book.pagePaper).map(([n, p]) => [n, paperSettings(p)]),
   );
+  if (book.practiceLinks != null) {
+    const count = pageCount(book);
+    const validPage = (p) => Number.isInteger(p) && p >= 0 && p < count;
+    if (
+      !Array.isArray(book.practiceLinks) ||
+      book.practiceLinks.some(
+        (link) =>
+          !link ||
+          !validPage(link.source) ||
+          !validPage(link.page) ||
+          link.source === link.page ||
+          (link.question != null && !checkFrame(link.question)) ||
+          (link.selectedIDs != null &&
+            (!Array.isArray(link.selectedIDs) ||
+              !link.selectedIDs.every((id) => typeof id === "string"))),
+      )
+    )
+      throw Error("Invalid practice page link.");
+  }
   return book;
 }
 function clipInk(o, top, bottom) {
@@ -861,6 +880,8 @@ export function arrangedPages(book, order) {
   return {
     ...book,
     objects,
+    practiceLinks: book.practiceLinks?.flatMap(link => destinations.has(link.source) && destinations.has(link.page)
+      ? [{...link, source: destinations.get(link.source), page: destinations.get(link.page)}] : []),
     pagePaper: styles,
     sourcePages: mapping.length,
     sourcePageMap: mapping,

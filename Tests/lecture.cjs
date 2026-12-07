@@ -32,6 +32,10 @@ const { chromium, webkit, devices } = require("playwright");
     await editor.waitFor({ state: "hidden" });
     await page.tap("#solve");
     const answer = page.locator(".study-answer");
+    await page.locator(".study-actions").getByRole("button",{name:"Hint",exact:true}).tap();
+    assert.match(await answer.innerText(), /Hint 1 of/);
+    assert.doesNotMatch(await answer.innerText(), /-0\.2/);
+    await page.locator(".study-actions").getByRole("button",{name:"Solve",exact:true}).tap();
     assert.match(await answer.innerText(), /x = -0\.2/);
     await page.tap("#solve");
     await page.waitForFunction(() => document.getElementById("solve").getAttribute("aria-pressed") === "false");
@@ -42,6 +46,7 @@ const { chromium, webkit, devices } = require("playwright");
     await page.waitForFunction(() => document.getElementById("solve").getAttribute("aria-pressed") === "true");
     assert(await answer.isHidden());
     await tapPaper(102, 427);
+    await page.locator(".study-actions").getByRole("button",{name:"Solve",exact:true}).tap();
     assert.match(await answer.innerText(), /y = 4/);
 
     await page.tap("#tool-table");
