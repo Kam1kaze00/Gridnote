@@ -138,8 +138,12 @@ export function pdfTextLayer(lib, doc, firefoxOrder = false) {
       range.setStart(textNode, offset);
       offset += text.length;
       range.setEnd(textNode, offset);
-      const rect = range.getBoundingClientRect();
-      visual.push({text, index, left:rect.left, right:rect.right});
+      // At a bidi boundary WebKit can return an extra zero-width caret at the
+      // opposite end of the run. Only painted fragments contribute to the advance.
+      const fragments = Array.from(range.getClientRects()).filter(rect => rect.width > 0);
+      const left = fragments.length ? Math.min(...fragments.map(rect => rect.left)) : range.getBoundingClientRect().left;
+      const right = fragments.length ? Math.max(...fragments.map(rect => rect.right)) : left;
+      visual.push({text, index, left, right});
     }
     visual.sort((a, b) => a.left - b.left);
     const first = visual[0].left, last = visual.at(-1).right;
