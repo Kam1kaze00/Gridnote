@@ -12,7 +12,7 @@ final class ExportedTextTests: XCTestCase {
         let lines = try JSONDecoder().decode([String].self, from: Data(contentsOf: fixture))
         let value = try await web.callAsyncJavaScript("""
             const {blank, inks, H} = await import(new URL("./engine.mjs", document.baseURI).href);
-            const {bytes64, makePDF, readPDF, pdfTextItems} = await import(new URL("./render.mjs", document.baseURI).href);
+            const {bytes64, makePDF, readPDF, pdfTextItems, paintObject} = await import(new URL("./render.mjs", document.baseURI).href);
             const book = blank();
             book.objects = lines.map((text, page) => ({
               id:crypto.randomUUID(),frame:[[40,page * H + 50],[515,34]],
@@ -27,7 +27,17 @@ final class ExportedTextTests: XCTestCase {
                 selected.push((await pdfTextItems(page)).map(item => item.str).join(""));
               }
             } finally { await reader.destroy(); }
-            return {pdf:bytes64(bytes), selected};
+            // The last formula is at the left edge of this right-to-left line.
+            // Measure its ink on the notebook canvas independently of PDF selection.
+            const ctx = document.createElement("canvas").getContext("2d");
+            let formula;
+            paintObject(ctx, book.objects.at(-1), undefined, (line, x, top, size) => {
+              const text = "t > 3";
+              if (!line.endsWith(text)) throw Error("Expected the comparison exercise");
+              const width = ctx.measureText(text).width;
+              formula = [x + 1, x + width - 1, lines.length * H - top - size / 2];
+            });
+            return {pdf:bytes64(bytes), selected, formula};
             """, arguments: ["lines": lines], in: nil, contentWorld: .page)
         let result = try XCTUnwrap(value as? [String: Any])
         XCTAssertEqual(result["selected"] as? [String], Array(lines.dropFirst(2)))
@@ -44,6 +54,15 @@ final class ExportedTextTests: XCTestCase {
         report.name = "iPad mixed-language selections"
         report.lifetime = .keepAlways
         add(report)
+        let endpoints = try XCTUnwrap(result["formula"] as? [Double])
+        XCTAssertEqual(endpoints.count, 3)
+        let lastPage = try XCTUnwrap(document.page(at: lines.count - 1))
+        if endpoints.count == 3 {
+            let start = CGPoint(x: endpoints[0], y: endpoints[2])
+            let end = CGPoint(x: endpoints[1], y: endpoints[2])
+            XCTAssertEqual(lastPage.selection(from: start, to: end)?.string, "t > 3",
+                           "Dragging over the printed formula should select its numbers and sign")
+        }
         // On WebKit a directional boundary can have a caret at the far side of
         // the Hebrew word. Export must keep its leading letter with the word.
         let mixed = try XCTUnwrap(document.page(at: 3))
