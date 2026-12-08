@@ -1,7 +1,7 @@
 (async function testStudyWorkflow() {
-  const { blank, inks, uid, H } = await import("./engine.mjs");
-  const store = await import("./store.mjs");
-  const { settings } = await import("./devices.mjs");
+  const { blank, inks, uid, H } = await import(new URL("./engine.mjs", document.baseURI).href);
+  const store = await import(new URL("./store.mjs", document.baseURI).href);
+  const { settings } = await import(new URL("./devices.mjs", document.baseURI).href);
   const get = (id) => document.getElementById(id);
   const until = async (condition) => {
     for (let i = 0; i < 220; i++) {

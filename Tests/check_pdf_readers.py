@@ -109,8 +109,10 @@ def main():
     with tempfile.TemporaryDirectory() as scratch:
         snapshot = Path(scratch) / "exercise.pdf"
         snapshot.write_bytes(pdf)
-        apple = json.loads(subprocess.check_output(
-            ["swift", TESTS / "PDFReaderSelection.swift", snapshot, args.lines]))
+        reader = Path(scratch) / "reader"
+        subprocess.run(["swiftc", "-DGRIDNOTE_PDF_READER_CLI", "-parse-as-library",
+                        TESTS / "PDFReaderSelection.swift", "-o", reader], check=True)
+        apple = json.loads(subprocess.check_output([reader, snapshot, args.lines]))
     options = webdriver.FirefoxOptions()
     options.add_argument("-headless")
     options.set_preference("clipboard.useInternalClipboard", True)

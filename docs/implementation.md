@@ -76,7 +76,7 @@ The [portable study workflow](../Tests/study-workflow.js) exercises these contro
 
 ### Check one PDF in both readers
 
-The iPad simulator test exports one exercise line per page. Download its **Standard mixed-language PDF** attachment from the **Verify iPad app** workflow, or use the [saved iPad export](../Tests/fixtures/ipad-mixed-language-standard.pdf). On macOS with the Xcode command line tools, Firefox and Python, run this from the repository root.
+The iPad simulator test exports one exercise line per page. Download its **Standard mixed-language PDF** attachment from the **Verify iPad app** workflow, or use the [saved iPad export](../Tests/fixtures/ipad-mixed-language-standard.pdf). The **iPad mixed-language selections** attachment records what iPadOS itself selected and found on each page. On macOS with the Xcode command line tools, Firefox and Python, run this from the repository root.
 
 ```sh
 python3 -m venv /tmp/gridnote-pdf-test
