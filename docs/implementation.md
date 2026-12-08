@@ -73,3 +73,15 @@ The native window and browser share a compact launcher. Continue restores the lo
 Practice Again records the source and practice page in the editable notebook. Compare uses that link to show the original working and the new attempt. Favorite pens store up to three tip, ink, width and brush-finish combinations in writing preferences. Continue on another device writes the current view into the exported file and imports it as a separate notebook.
 
 The [portable study workflow](../Tests/study-workflow.js) exercises these controls. The [iPad study test](../iPad/PDFTests/StudyWorkflowTests.swift) runs the workflow in the bundled editor. The [iPad export tests](../iPad/PDFTests/ExportedTextTests.swift) check actual exported files.
+
+### Check one PDF in both readers
+
+The iPad simulator test exports one exercise line per page. Download its **Standard mixed-language PDF** attachment from the **Verify iPad app** workflow, or use the [saved iPad export](../Tests/fixtures/ipad-mixed-language-standard.pdf). The **iPad mixed-language selections** attachment records what iPadOS itself selected and found on each page. On macOS with the Xcode command line tools, Firefox and Python, run this from the repository root.
+
+```sh
+python3 -m venv /tmp/gridnote-pdf-test
+/tmp/gridnote-pdf-test/bin/pip install selenium
+/tmp/gridnote-pdf-test/bin/python Tests/check_pdf_readers.py Tests/fixtures/ipad-mixed-language-standard.pdf
+```
+
+The check prints the PDF’s fingerprint and tests those exact bytes in both readers. It selects each page’s text in Apple PDFKit, searches for the original line, and copies the Firefox viewer’s selection into a text box using an isolated clipboard. A changed character, missing sign, unexpected line break or failed Apple search makes the check fail. Pass an iPad-exported candidate in place of the sample to test a new encoder. The two published formats currently have [different results](https://github.com/Kam1kaze00/Gridnote/issues/39).

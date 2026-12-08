@@ -7,23 +7,12 @@ final class ExportedTextTests: XCTestCase {
     @MainActor
     func testFindAndCopyInExportedNotebook() async throws {
         // Use the installed app’s offline WKWebView and the same exporter as Share PDF.
-        var editor: WKWebView?
-        for _ in 0..<150 {
-            let roots = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-                .flatMap { $0.windows }.compactMap { $0.rootViewController?.viewIfLoaded }
-            editor = roots.flatMap { $0.subviews }.compactMap { $0 as? WKWebView }.first
-            if let editor, editor.url?.scheme == "http", !editor.isLoading { break }
-            try await Task.sleep(nanoseconds: 200_000_000)
-        }
-        let web = try XCTUnwrap(editor)
-        let lines = [
-            "Lecture voltage Ω", "שלום עולם", "מהירות 12 m/s",
-            "Speed: מהירות 12 m/s at t = 3 s", "בזמן t = 2.5 s המהירות היא −12.5 m/s",
-            "מדידה 5–10 m/s²", "שָׁלוֹם 12 m/s", "היחס x < 5 כאשר t > 3"
-        ]
+        let web = try await loadedNotebookEditor()
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "ipad-pdf-lines", withExtension: "json"))
+        let lines = try JSONDecoder().decode([String].self, from: Data(contentsOf: fixture))
         let value = try await web.callAsyncJavaScript("""
-            const {blank, inks, H} = await import("./engine.mjs");
-            const {bytes64, makePDF, readPDF, pdfTextItems} = await import("./render.mjs");
+            const {blank, inks, H} = await import(new URL("./engine.mjs", document.baseURI).href);
+            const {bytes64, makePDF, readPDF, pdfTextItems} = await import(new URL("./render.mjs", document.baseURI).href);
             const book = blank();
             book.objects = lines.map((text, page) => ({
               id:crypto.randomUUID(),frame:[[40,page * H + 50],[515,34]],
@@ -55,6 +44,14 @@ final class ExportedTextTests: XCTestCase {
         standard.name = "Standard mixed-language PDF"
         standard.lifetime = .keepAlways
         add(standard)
+        let firefoxDocument = try XCTUnwrap(PDFDocument(data: firefox))
+        let readings = try ["standard": document, "firefox": firefoxDocument].mapValues {
+            try PDFPageReading.read($0, lines: lines)
+        }
+        let report = XCTAttachment(data: try JSONEncoder().encode(readings), uniformTypeIdentifier: "public.json")
+        report.name = "iPad mixed-language selections"
+        report.lifetime = .keepAlways
+        add(report)
         // On WebKit a directional boundary can have a caret at the far side of
         // the Hebrew word. Export must keep its leading letter with the word.
         let mixed = try XCTUnwrap(document.page(at: 3))
@@ -67,6 +64,7 @@ final class ExportedTextTests: XCTestCase {
         XCTAssertLessThan(wordBounds.width, 85)
         for index in [0, 1, 2, 4, 5, 6] {
             let phrase = lines[index]
+            XCTAssertEqual(readings["standard"]?[index].selection, phrase)
             let page = try XCTUnwrap(document.page(at: index))
             let selection = try XCTUnwrap(document.findString(phrase, withOptions: []).first {
                 $0.pages.first === page

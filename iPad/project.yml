@@ -32,7 +32,10 @@ targets:
     platform: iOS
     sources:
       - PDFTests
+      - path: ../Tests/PDFReaderSelection.swift
       - path: ../Tests/study-workflow.js
+        buildPhase: resources
+      - path: ../Tests/fixtures/ipad-pdf-lines.json
         buildPhase: resources
     dependencies:
       - target: Gridnote
