@@ -2,7 +2,7 @@
 
 Paste an exercise, work through it with a pen, and share the finished pages as an A4 PDF. Gridnote saves your editable notebook locally and brings you back to the same page and zoom.
 
-**[Open Gridnote in your browser](https://kam1kaze00.github.io/Gridnote/)** · **[Download a desktop app](https://github.com/Kam1kaze00/Gridnote/releases/latest)**
+**[Open Gridnote in your browser](https://kam1kaze00.github.io/Gridnote/)** · **[Download a desktop app](https://github.com/Kam1kaze00/Gridnote/releases/latest)** · **[Read the user guide](https://kam1kaze00.github.io/Gridnote/guide.html)**
 
 ![The Mac notebook with a handwritten solution and a velocity–time graph](docs/images/notebook.png)
 
@@ -17,15 +17,15 @@ Keep a worksheet in **Reference photos** while you write. Clip several formulas 
 | Android tablet or phone | Open the [web app](https://kam1kaze00.github.io/Gridnote/) in Chrome and choose **Install app** or **Add to Home screen**. |
 | Windows or Linux | Get the ZIP for your processor from [Downloads](https://github.com/Kam1kaze00/Gridnote/releases/latest). Extract it and start Gridnote. Keep the launcher running while using the notebook in your browser. |
 
-The launcher offers **Continue notebook**, **New notebook** and **Open file**. The first time you use Gridnote, choose New or open an existing notebook or PDF. On a tablet, wait for **Ready offline** before disconnecting.
+The launcher offers **Continue notebook**, **New notebook** and **Open file**. The first time you use Gridnote, choose New or open an existing notebook or PDF. Use the launcher’s search field to reopen a notebook at a matching passage. In the hosted web app, wait for **Ready offline** before disconnecting.
 
 Gridnote quietly checks for a newer release when it opens. A small **Update** button appears in the launcher and notebook when one is available. Choose it when you’re ready. To check manually, choose **Gridnote → Check for Updates…** on Mac. In the web, tablet and portable desktop apps, open the notebook menu at the upper left and choose **Check for Updates…**. When a new version is available, install it there and return to your open notebook at the same page and zoom. Bundled iPad builds update through their distribution channel. [Update instructions](https://kam1kaze00.github.io/Gridnote/guide.html#updates)
 
-![Gridnote launcher with Continue notebook, New notebook and Open file](docs/images/launcher.png)
+![Gridnote launcher finding “Supply voltage” on page 1 of the Series circuit notebook](docs/images/launcher.png)
 
 ## Practice and review
 
-Gridnote 2.0 adds five ways to practice and review your work.
+Start with a worked exercise and use these tools to test yourself before class. [Practice guide](https://kam1kaze00.github.io/Gridnote/guide.html#practice)
 
 - Select a question or a region of a worksheet and tap **Practice Again** beside the selection. The same action is available in its corner menu. Write on the new grid page, then choose **Compare** in the footer. Select the original question again to reopen an earlier attempt.
 - Open **Solve** and choose **Hint** for one step at a time. Choose **Solve** inside the panel when you want the answer.
@@ -42,7 +42,7 @@ Gridnote 2.0 adds five ways to practice and review your work.
 - **Work it out.** Add a highlighter mark, table, code block or shape. Drag **Shapes → X–Y axes** to lay out a graph. Use **Solve** to review a supported equation or code snippet. You can correct what the app reads before using the result.
 - **Organize and share.** Choose grid, ruled, dotted or plain paper. Open **Pages** to add or move sheets. **Clear Writing** removes Writer strokes on the current page. **Preview PDF**, **Export PDF** and the system share sheet use the same A4 page breaks.
 
-**Copying mixed Hebrew and English from a PDF.** On iPad, use **Export PDF** for Apple readers or choose **Export PDF for Firefox** from the notebook menu for a Firefox reader. Check copied equations against the page, especially comparison signs and the order of numbers and units. [Test results and known limits](https://github.com/Kam1kaze00/Gridnote/issues/39#issuecomment-7484703632) · [Standard iPad sample](Tests/fixtures/ipad-mixed-language-standard.pdf) · [Firefox iPad sample](Tests/fixtures/ipad-mixed-language-firefox.pdf)
+**Copying mixed Hebrew and English from a PDF.** On iPad or Safari, use **Export PDF** for Apple readers or choose **Export PDF for Firefox** from the notebook menu. In desktop Firefox the default targets Firefox and the menu offers **Export PDF for Apple Preview**. These alternate choices appear for mixed-direction notebooks. Check copied equations against the page, especially comparison signs and the order of numbers and units. [Test results and known limits](https://github.com/Kam1kaze00/Gridnote/issues/39#issuecomment-7484703632) · [Standard iPad sample](Tests/fixtures/ipad-mixed-language-standard.pdf) · [Firefox iPad sample](Tests/fixtures/ipad-mixed-language-firefox.pdf)
 
 ![An equation, linked loops and small mathematical symbols drawn with five Writer tips and both brush finishes on grid paper](docs/images/writer-tips.png)
 

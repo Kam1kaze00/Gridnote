@@ -376,8 +376,11 @@ async function main() {
     assert(
       (await book()).objects.some((o) => o.table?.cells[0] === "Velocity"),
     );
-    const guide = await context.newPage();
-    await guide.goto(new URL("guide.html", page.url()).href);
+    await page.locator("#files").click();
+    const openedGuide = page.waitForEvent("popup");
+    await page.getByRole("button", { name: "Help & About" }).click();
+    const guide = await openedGuide;
+    await guide.waitForURL("**/guide.html");
     assert.equal(await guide.title(), "Gridnote Guide");
     await guide.close();
     assert.deepEqual(errors, []);

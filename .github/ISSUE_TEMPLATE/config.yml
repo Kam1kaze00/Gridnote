@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Read the user guide
+    url: https://kam1kaze00.github.io/Gridnote/guide.html
+    about: Find the steps for writing, practice, saving and PDF export.
   - name: Ask a question
     url: https://github.com/Kam1kaze00/Gridnote/discussions/categories/q-a
     about: Get help with your notebook or pen.
