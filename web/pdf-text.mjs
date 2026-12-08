@@ -62,7 +62,9 @@ export function pdfTextLayer(lib, doc) {
     // A separator can have two visual carets at a directional boundary.
     // Give it its measured forward advance into the following character.
     for (let i = chars.length - 2; i >= 0; i--) {
-      if (chars[i].text === " ") chars[i].x = chars[i+1].x - chars[i].width;
+      if (chars[i].text === " ") {
+        chars[i].x = chars[i+1].x - Math.max(chars[i].width, size / 4);
+      }
     }
     const x = left + chars[0].x;
     const ops = [lib.pushGraphicsState(), lib.beginText(),
