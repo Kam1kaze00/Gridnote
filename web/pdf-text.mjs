@@ -31,9 +31,6 @@ function inside(x, y, [[left, top], [width, height]]) {
   return x >= left && x < left + width && y >= top && y < top + height;
 }
 const rtlScript = /[\p{Script=Hebrew}\p{Script=Arabic}]/u;
-function mixedDirectionText(text) {
-  return rtlScript.test(text) && /[\p{Script=Latin}\p{Number}]/u.test(text);
-}
 
 export function pdfTextLayer(lib, doc) {
   const {context} = doc, fonts = [];
@@ -160,7 +157,9 @@ export function pdfTextLayer(lib, doc) {
       const m = ctx.measureText("Mg"), baseline = top - (m.alphabeticBaseline ?? -0.82 * size);
       let font, codes = "", start = 0;
       const visible = [];
-      const logicalRuns = mixedDirectionText(line);
+      // Keep Hebrew and Arabic lines in source order even when they contain no
+      // numbers. Mixing encodings on one page can reverse neighboring lines in Preview.
+      const logicalRuns = rtlScript.test(line);
       function flush() {
         if (!visible.length) return;
         if (logicalRuns) {

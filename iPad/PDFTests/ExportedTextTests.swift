@@ -114,6 +114,8 @@ final class ExportedTextTests: XCTestCase {
         pdf.name = "Mixed paragraph on one page"
         pdf.lifetime = .keepAlways
         add(pdf)
-        XCTAssertEqual(copied, lines.joined(separator: "\n"))
+        let expected = lines.joined(separator: "\n")
+        XCTAssertEqual(page.string, expected)
+        XCTAssertEqual(copied, expected)
     }
 }
