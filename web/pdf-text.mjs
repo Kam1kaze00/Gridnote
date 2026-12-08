@@ -31,7 +31,7 @@ function inside(x, y, [[left, top], [width, height]]) {
   return x >= left && x < left + width && y >= top && y < top + height;
 }
 const rtlScript = /[\p{Script=Hebrew}\p{Script=Arabic}]/u;
-export function mixedDirectionText(text) {
+function mixedDirectionText(text) {
   return rtlScript.test(text) && /[\p{Script=Latin}\p{Number}]/u.test(text);
 }
 
@@ -62,14 +62,18 @@ export function pdfTextLayer(lib, doc) {
     // A separator can have two visual carets at a directional boundary.
     // Give it its measured forward advance into the following character.
     for (let i = chars.length - 2; i >= 0; i--) {
-      if (chars[i].text === " ") {
+      if (/^\p{Mark}$/u.test(chars[i].text)) {
+        // Nonspacing marks paint with the base. PDF readers ignore a nominal
+        // advance on the mark, so the base must move the text cursor instead.
+        chars[i].x = chars[i+1].x;
+      } else if (chars[i].text === " ") {
         chars[i].x = chars[i+1].x - Math.max(chars[i].width, size / 4);
       }
     }
     const x = left + chars[0].x;
-    const ops = [lib.pushGraphicsState(), lib.beginText(),
+    page.pushOperators(lib.pushGraphicsState(), lib.beginText(),
       lib.setTextRenderingMode(lib.TextRenderingMode.Invisible),
-      lib.setTextMatrix(a, -b, -c, d, a*x+c*baseline+tx, pageTop+H-(b*x+d*baseline+ty))];
+      lib.setTextMatrix(a, -b, -c, d, a*x+c*baseline+tx, pageTop+H-(b*x+d*baseline+ty)));
     let currentFont;
     for (const [i, char] of chars.entries()) {
       const next = chars[i+1];
@@ -78,15 +82,16 @@ export function pdfTextLayer(lib, doc) {
       if (font !== currentFont) {
         const name = lib.PDFName.of("GridnoteText" + fonts.indexOf(font));
         page.node.setFontDictionary(name, font.ref);
-        ops.push(lib.setFontAndSize(name, size));
+        page.pushOperators(lib.setFontAndSize(name, size));
         currentFont = font;
       }
-      ops.push(lib.setCharacterSqueeze(100), lib.PDFOperator.of("BDC", [lib.PDFName.of("Span"),
+      // Start a text item at each scalar so the reader can keep logical order
+      // without running its paragraph reordering over the whole exercise again.
+      page.pushOperators(lib.setCharacterSqueeze(100), lib.PDFOperator.of("BDC", [lib.PDFName.of("Span"),
         context.obj({ActualText:lib.PDFHexString.fromText(char.text)})]),
         lib.showText(lib.PDFHexString.of(hex(id))), lib.endMarkedContent());
     }
-    ops.push(lib.endText(), lib.popGraphicsState());
-    page.pushOperators(...ops);
+    page.pushOperators(lib.endText(), lib.popGraphicsState());
   }
   // Browser ranges provide shaped glyph positions, including kerning, ligatures,
   // emoji clusters and mixed-direction runs. Only PDF export measures this DOM.
