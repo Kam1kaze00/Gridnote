@@ -483,6 +483,19 @@ import WebKit
   }
   static func main() throws {
     _ = NSApplication.shared
+    if CommandLine.arguments.count == 4 && CommandLine.arguments[1] == "--export-reader-fixture" {
+      let source = URL(fileURLWithPath: CommandLine.arguments[2])
+      let destination = URL(fileURLWithPath: CommandLine.arguments[3])
+      let lines = try JSONDecoder().decode([String].self, from: Data(contentsOf: source))
+      var book = Notebook()
+      book.objects = lines.enumerated().map { index, line in
+        NoteObject(
+          frame: CGRect(x: 40, y: CGFloat(index) * paperSize.height + 50, width: 515, height: 34),
+          content: .text(line, InkColor.colors[0].1, 20))
+      }
+      try PaperRenderer().export(book).write(to: destination, options: .atomic)
+      return
+    }
     NSApp.setActivationPolicy(.regular)
     let qa = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
     let directory = qa.appendingPathComponent("session-" + UUID().uuidString, isDirectory: true)

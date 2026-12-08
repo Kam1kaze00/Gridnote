@@ -76,7 +76,7 @@ The [portable study workflow](../Tests/study-workflow.js) exercises these contro
 
 ### Check one PDF in both readers
 
-The iPad simulator test exports one exercise line per page. Download its **Standard mixed-language PDF** attachment from the **Verify iPad app** workflow, or use the [saved iPad export](../Tests/fixtures/ipad-mixed-language-standard.pdf). The **iPad mixed-language selections** attachment records what iPadOS itself selected and found on each page. On macOS with the Xcode command line tools, Firefox and Python, run this from the repository root.
+The iPad simulator test exports one exercise line per page. Download its **Shared mixed-language PDF** attachment from the **Verify iPad app** workflow, or reproduce the older release with the [saved iPad export](../Tests/fixtures/ipad-mixed-language-standard.pdf). The **iPad mixed-language selections** attachment records what iPadOS itself selected and found on each page. On macOS with the Xcode command line tools, Firefox and Python, run this from the repository root.
 
 ```sh
 python3 -m venv /tmp/gridnote-pdf-test
@@ -84,4 +84,4 @@ python3 -m venv /tmp/gridnote-pdf-test
 /tmp/gridnote-pdf-test/bin/python Tests/check_pdf_readers.py Tests/fixtures/ipad-mixed-language-standard.pdf
 ```
 
-The check prints the PDF’s fingerprint and tests those exact bytes in both readers. It selects each page’s text in Apple PDFKit, searches for the original line, and copies the Firefox viewer’s selection into a text box using an isolated clipboard. A changed character, missing sign, unexpected line break or failed Apple search makes the check fail. Pass an iPad-exported candidate in place of the sample to test a new encoder. The two published formats currently have [different results](https://github.com/Kam1kaze00/Gridnote/issues/39).
+The check prints the PDF’s fingerprint and tests those exact bytes in both readers. It selects each page’s text in Apple PDFKit, searches for the original line, and copies the Firefox viewer’s selection into a text box using an isolated clipboard. A changed character, missing sign, unexpected line break or failed Apple search makes the check fail. Pass the simulator attachment in place of the sample to test the current iPad exporter. To run the same comparison through the native Mac app’s own exporter, generate a sample with `Tests/native.sh --export-reader-fixture /tmp/gridnote-mac-reader.pdf` and pass that file to the same Python command. Both fixtures use the same eight source lines. The two published formats currently have [different results](https://github.com/Kam1kaze00/Gridnote/issues/39).
