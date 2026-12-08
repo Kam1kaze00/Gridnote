@@ -35,81 +35,56 @@ export function mixedDirectionText(text) {
   return rtlScript.test(text) && /[\p{Script=Latin}\p{Number}]/u.test(text);
 }
 
-// Each run has one reading direction and occupies adjacent positions on the
-// paper. A space belongs to its preceding run so copying needs no inferred
-// separators or invisible direction-control characters.
-function readingRuns(visible) {
-  const runs = [];
-  let run;
-  for (const glyph of visible.slice().sort((l, r) => l.index - r.index)) {
-    if (/^\s+$/u.test(glyph.text)) {
-      if (run && run.text.length + glyph.text.length <= 120) {
-        run.text += glyph.text;
-        run.spaceWidth += glyph.width;
-      }
-      continue;
-    }
-    const rtl = rtlScript.test(glyph.text);
-    const right = glyph.left + glyph.width;
-    const adjacent = run && run.lastIndex + 1 === glyph.index && Math.abs(rtl ? right - run.left : glyph.left - run.right) < 0.1;
-    // A ToUnicode destination must fit a PDF string in the CMap.
-    if (!adjacent || run.spaceWidth || rtl !== run.rtl || run.text.length + glyph.text.length > 120) {
-      run = {text:"", left:glyph.left, right, rtl, spaceWidth:0};
-      runs.push(run);
-    }
-    run.text += glyph.text;
-    run.lastIndex = glyph.index;
-    run.left = Math.min(run.left, glyph.left);
-    run.right = Math.max(run.right, right);
-  }
-  return runs;
-}
-export function pdfTextLayer(lib, doc, firefoxOrder = false) {
+export function pdfTextLayer(lib, doc) {
   const {context} = doc, fonts = [];
-  let metricsSpan, horizontalFont, readingFont;
-  function newFont(vertical = false) {
-    const entry = {ref:context.nextRef(), widths:new Map(), entries:[], vertical};
+  let metricsSpan, activeFont;
+  function newFont() {
+    const entry = {ref:context.nextRef(), widths:new Map(), entries:[]};
     fonts.push(entry);
     return entry;
   }
-  function glyphCode(text, width, vertical = false) {
-    let font = vertical ? readingFont : horizontalFont;
+  function glyphCode(text, width) {
+    let font = activeFont;
     const key = width + ":" + text;
     let id = font?.widths.get(key);
     if (id === undefined) {
       if (!font || font.entries.length === 65535) {
-        font = newFont(vertical);
-        if (vertical) readingFont = font;
-        else horizontalFont = font;
+        activeFont = font = newFont();
       }
       id = font.entries.push({text, width});
       font.widths.set(key, id);
     }
     return {font, id};
   }
-  function writeReadingRuns(page, visible, left, baseline, size, matrix) {
-    const {a, b, c, d, tx, ty, pageTop} = matrix;
-    const name = lib.PDFName.of("Text");
-    for (const run of readingRuns(visible)) {
-      const x = left + run.left;
-      const width = Math.round(1000 * (run.right - run.left + run.spaceWidth) / size);
-      const {font, id} = glyphCode(run.text, width, true);
-      // Identity-V carries a logical Unicode sequence. Turning its advance
-      // onto the baseline preserves horizontal selection even on rotated text.
-      const ops = [
-        lib.beginText(), lib.setFontAndSize(name, size),
-        lib.setTextRenderingMode(lib.TextRenderingMode.Invisible),
-        lib.setTextMatrix(-c, d, -a, b, a*x+c*baseline+tx, pageTop+H-(b*x+d*baseline+ty)),
-        lib.showText(lib.PDFHexString.of(hex(id))), lib.endText(),
-      ];
-      // A form isolates independent positions. A jump from one run to another
-      // must not create a line break or an extra space in the reader.
-      const form = context.formXObject(ops, {
-        Resources:{Font:{Text:font.ref}}, BBox:[0, 0, W, H],
-      });
-      const key = page.node.newXObject("TextRun", context.register(form));
-      page.pushOperators(lib.drawObject(key));
+  function writeLogicalLine(page, visible, left, baseline, size, {a,b,c,d,tx,ty,pageTop}) {
+    const chars = visible.slice().sort((u, v) => u.index - v.index).flatMap(glyph =>
+      Array.from(glyph.text, (text, index) => ({text, x:glyph.left, width:index ? 0 : glyph.width})));
+    const x = left + chars[0].x;
+    const ops = [lib.pushGraphicsState(), lib.beginText(),
+      lib.setTextRenderingMode(lib.TextRenderingMode.Invisible),
+      lib.setTextMatrix(a, -b, -c, d, a*x+c*baseline+tx, pageTop+H-(b*x+d*baseline+ty))];
+    let currentFont;
+    for (const [i, char] of chars.entries()) {
+      const next = chars[i+1];
+      const advance = (next ? next.x - char.x : char.width) / size;
+      // When the cursor crosses a directional boundary, PDF.js does not infer
+      // the trailing space from its displacement. Preserve it on the preceding
+      // glyph as well as recording the exact source scalar for marked-content readers.
+      const nextAdvance = next && (chars[i+2] ? chars[i+2].x - next.x : next.width);
+      const includeSpace = char.text !== " " && next?.text === " " && nextAdvance < size * 0.1;
+      const {font, id} = glyphCode(char.text + (includeSpace ? " " : ""), Math.round(1000*advance));
+      if (font !== currentFont) {
+        const name = lib.PDFName.of("GridnoteText" + fonts.indexOf(font));
+        page.node.setFontDictionary(name, font.ref);
+        ops.push(lib.setFontAndSize(name, size));
+        currentFont = font;
+      }
+      ops.push(lib.PDFOperator.of("BDC", [lib.PDFName.of("Span"),
+        context.obj({ActualText:lib.PDFHexString.fromText(char.text)})]),
+        lib.showText(lib.PDFHexString.of(hex(id))), lib.endMarkedContent());
     }
+    ops.push(lib.endText(), lib.popGraphicsState());
+    page.pushOperators(...ops);
   }
   // Browser ranges provide shaped glyph positions, including kerning, ligatures,
   // emoji clusters and mixed-direction runs. Only PDF export measures this DOM.
@@ -178,15 +153,11 @@ export function pdfTextLayer(lib, doc, firefoxOrder = false) {
       const m = ctx.measureText("Mg"), baseline = top - (m.alphabeticBaseline ?? -0.82 * size);
       let font, codes = "", start = 0;
       const visible = [];
-      const logicalRuns = firefoxOrder && mixedDirectionText(line);
+      const logicalRuns = mixedDirectionText(line);
       function flush() {
         if (!visible.length) return;
         if (logicalRuns) {
-          const logical = visible.slice().sort((l, r) => l.index - r.index).map(g => g.text).join("");
-          page.pushOperators(lib.PDFOperator.of("BDC", [lib.PDFName.of("Span"),
-            context.obj({ActualText:lib.PDFHexString.fromText(logical)})]));
-          writeReadingRuns(page, visible, left, baseline, size, {a,b,c,d,tx,ty,pageTop});
-          page.pushOperators(lib.endMarkedContent());
+          writeLogicalLine(page, visible, left, baseline, size, {a,b,c,d,tx,ty,pageTop});
           visible.length = 0;
           return;
         }
@@ -240,15 +211,14 @@ export function pdfTextLayer(lib, doc, firefoxOrder = false) {
       Flags:4, FontBBox:[0,-200,1000,800], ItalicAngle:0, Ascent:800, Descent:-200, CapHeight:700,
       StemV:80, FontFile2:stream(bytes,{Length1:bytes.length})}));
     const cidInfo = {Registry:lib.PDFString.of("Adobe"), Ordering:lib.PDFString.of("Identity"), Supplement:0};
-    for (const {ref,entries,vertical} of fonts) {
+    for (const {ref,entries} of fonts) {
       const gids = new Uint8Array(2*(entries.length+1));
       entries.forEach((_, i) => { gids[2*i+3] = 1; });
       const descendant = context.register(context.obj({Type:"Font", Subtype:"CIDFontType2",
         BaseFont:"GlyphLessFont", CIDSystemInfo:cidInfo, CIDToGIDMap:stream(gids),
-        FontDescriptor:descriptor, W:[1,entries.map(e => e.width)],
-        ...(vertical ? {W2:[1,entries.flatMap(e => [-e.width, 0, 0])]} : {})}));
+        FontDescriptor:descriptor, W:[1,entries.map(e => e.width)]}));
       context.assign(ref,context.obj({Type:"Font",Subtype:"Type0",BaseFont:"GlyphLessFont",
-        Encoding:vertical ? "Identity-V" : "Identity-H",DescendantFonts:[descendant],ToUnicode:stream(unicodeMap(entries))}));
+        Encoding:"Identity-H",DescendantFonts:[descendant],ToUnicode:stream(unicodeMap(entries))}));
     }
   }
   return {recorder, embed, dispose:() => metricsSpan?.remove()};

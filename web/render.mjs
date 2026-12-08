@@ -245,12 +245,12 @@ export function drawPDFImage(ctx, img, index) {
   ctx.fillRect(0, index * H, W, H);
   ctx.drawImage(img, (W - w) / 2, index * H + (H - h) / 2, w, h);
 }
-export async function makePDF(book, source, progress, {firefoxOrder = false} = {}) {
+export async function makePDF(book, source, progress) {
   const [lib] = await Promise.all([import("./vendor/pdf-lib.mjs"), grainReady]),
     doc = await lib.PDFDocument.create();
   doc.setCreator("Gridnote");
   doc.setProducer("Gridnote");
-  const textLayer = pdfTextLayer(lib, doc, firefoxOrder);
+  const textLayer = pdfTextLayer(lib, doc);
   try {
     await writePages(book, source, progress, lib, doc, textLayer);
     await textLayer.embed();

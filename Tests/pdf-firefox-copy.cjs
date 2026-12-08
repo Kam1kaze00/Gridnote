@@ -99,14 +99,9 @@ async function checkClipboard(context, bytes, lines) {
     await page.setInputFiles("#file", {name:"Measurements.gridnote",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(fixture))});
     await page.waitForFunction(() => document.getElementById("name").textContent === "Measurements");
     const pending = page.waitForEvent("download");
-    if (engine === "firefox") {
-      await page.getByRole("button", {name:"Export PDF",exact:true}).click();
-    } else {
-      await page.click("#files");
-      await page.getByRole("button", {name:"Export PDF for Firefox",exact:true}).click();
-    }
+    await page.getByRole("button", {name:"Export PDF",exact:true}).click();
     const file = await pending;
-    assert.equal(file.suggestedFilename(), engine === "firefox" ? "Measurements.pdf" : "Measurements - Firefox.pdf");
+    assert.equal(file.suggestedFilename(), "Measurements.pdf");
     const bytes = await readFile(await file.path());
     const text = await page.evaluate(async data => {
       const {readPDF, pdfTextItems} = await import("./render.mjs");
@@ -126,28 +121,8 @@ async function checkClipboard(context, bytes, lines) {
       } finally { await doc.destroy(); }
     }, Array.from(bytes));
     for (const phrase of phrases) assert(text.includes(phrase), phrase);
-    const otherDownload = page.waitForEvent("download");
-    if (engine === "firefox") {
-      await page.click("#files");
-      await page.getByRole("button", {name:"Export PDF for Apple Preview",exact:true}).click();
-    } else {
-      await page.getByRole("button", {name:"Export PDF",exact:true}).click();
-    }
-    const standard = await otherDownload;
-    const original = await readFile(await standard.path());
-    const samePage = await page.evaluate(async ([a, b]) => {
-      const {readPDF, pdfBitmap} = await import("./render.mjs");
-      async function pixels(bytes) {
-        const doc = await readPDF(Uint8Array.from(bytes));
-        try {
-          const canvas = await pdfBitmap(doc, 0, 900, false);
-          return canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
-        } finally { await doc.destroy(); }
-      }
-      const before = await pixels(a), after = await pixels(b);
-      return before.length === after.length && before.every((channel, i) => channel === after[i]);
-    }, [Array.from(original), Array.from(bytes)]);
-    assert(samePage, "Changing PDF text order moved visible page content");
+    await page.click("#files");
+    assert.equal(await page.getByRole("button", {name:/Export PDF for/}).count(), 0);
     if (engine === "firefox") await checkClipboard(context, bytes, phrases);
     if (process.env.GRIDNOTE_FIREFOX_PDF) await writeFile(process.env.GRIDNOTE_FIREFOX_PDF, bytes);
     console.log("PASS", engine, "mixed Hebrew, English, decimal measurements, units, punctuation and Hebrew vowel marks");

@@ -18,8 +18,8 @@ final class ExportedTextTests: XCTestCase {
               id:crypto.randomUUID(),frame:[[40,page * H + 50],[515,34]],
               content:{text:{_0:text,_1:inks[0],_2:20}}
             }));
-            const firefox = await makePDF(book, null, undefined, {firefoxOrder:true});
-            const reader = await readPDF(firefox.slice());
+            const bytes = await makePDF(book, null);
+            const reader = await readPDF(bytes.slice());
             const selected = [];
             try {
               for (let i = 3; i <= reader.numPages; i++) {
@@ -27,27 +27,19 @@ final class ExportedTextTests: XCTestCase {
                 selected.push((await pdfTextItems(page)).map(item => item.str).join(""));
               }
             } finally { await reader.destroy(); }
-            return {apple:bytes64(await makePDF(book, null)), firefox:bytes64(firefox), selected};
+            return {pdf:bytes64(bytes), selected};
             """, arguments: ["lines": lines], in: nil, contentWorld: .page)
         let result = try XCTUnwrap(value as? [String: Any])
         XCTAssertEqual(result["selected"] as? [String], Array(lines.dropFirst(2)))
-        let firefox = try XCTUnwrap((result["firefox"] as? String).flatMap { Data(base64Encoded: $0) })
-        let attachment = XCTAttachment(data: firefox, uniformTypeIdentifier: "com.adobe.pdf")
-        attachment.name = "Firefox mixed-language PDF"
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        let encoded = try XCTUnwrap(result["apple"] as? String)
+        let encoded = try XCTUnwrap(result["pdf"] as? String)
         let bytes = try XCTUnwrap(Data(base64Encoded: encoded))
         let document = try XCTUnwrap(PDFDocument(data: bytes))
         XCTAssertEqual(document.pageCount, lines.count)
         let standard = XCTAttachment(data: bytes, uniformTypeIdentifier: "com.adobe.pdf")
-        standard.name = "Standard mixed-language PDF"
+        standard.name = "Shared mixed-language PDF"
         standard.lifetime = .keepAlways
         add(standard)
-        let firefoxDocument = try XCTUnwrap(PDFDocument(data: firefox))
-        let readings = try ["standard": document, "firefox": firefoxDocument].mapValues {
-            try PDFPageReading.read($0, lines: lines)
-        }
+        let readings = try PDFPageReading.read(document, lines: lines)
         let report = XCTAttachment(data: try JSONEncoder().encode(readings), uniformTypeIdentifier: "public.json")
         report.name = "iPad mixed-language selections"
         report.lifetime = .keepAlways
@@ -62,9 +54,9 @@ final class ExportedTextTests: XCTestCase {
         let wordBounds = word.bounds(for: mixed)
         XCTAssertGreaterThan(wordBounds.width, 35)
         XCTAssertLessThan(wordBounds.width, 85)
-        for index in [0, 1, 2, 4, 5, 6] {
+        for index in lines.indices {
             let phrase = lines[index]
-            XCTAssertEqual(readings["standard"]?[index].selection, phrase)
+            XCTAssertEqual(readings[index].selection, phrase)
             let page = try XCTUnwrap(document.page(at: index))
             let selection = try XCTUnwrap(document.findString(phrase, withOptions: []).first {
                 $0.pages.first === page
