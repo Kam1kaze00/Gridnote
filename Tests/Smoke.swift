@@ -709,7 +709,7 @@ import WebKit
       let top = CGPoint(x: 110, y: canvas.visibleRect.minY + 2 / canvas.scale)
       send(.leftMouseDown, CGPoint(x: 26, y: canvas.visibleRect.midY))
       send(.leftMouseDragged, top)
-      pump(0.15)
+      for _ in 0..<100 where clip.bounds.minY >= released - 8 { pump(0.02) }
       expect(clip.bounds.minY < released - 8, "holding Selector at the top edge scrolls up")
       let middle = CGPoint(x: 110, y: canvas.visibleRect.midY)
       send(.leftMouseDragged, middle)
