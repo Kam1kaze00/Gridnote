@@ -16,11 +16,8 @@ final class ExportedTextTests: XCTestCase {
             try await Task.sleep(nanoseconds: 200_000_000)
         }
         let web = try XCTUnwrap(editor)
-        let lines = [
-            "Lecture voltage Ω", "שלום עולם", "מהירות 12 m/s",
-            "Speed: מהירות 12 m/s at t = 3 s", "בזמן t = 2.5 s המהירות היא −12.5 m/s",
-            "מדידה 5–10 m/s²", "שָׁלוֹם 12 m/s", "היחס x < 5 כאשר t > 3"
-        ]
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "ipad-pdf-lines", withExtension: "json"))
+        let lines = try JSONDecoder().decode([String].self, from: Data(contentsOf: fixture))
         let value = try await web.callAsyncJavaScript("""
             const {blank, inks, H} = await import("./engine.mjs");
             const {bytes64, makePDF, readPDF, pdfTextItems} = await import("./render.mjs");
