@@ -4,12 +4,16 @@ import WebKit
 import XCTest
 
 final class ExportedTextTests: XCTestCase {
+    private func exerciseLines() throws -> [String] {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "ipad-pdf-lines", withExtension: "json"))
+        return try JSONDecoder().decode([String].self, from: Data(contentsOf: url))
+    }
+
     @MainActor
     func testFindAndCopyInExportedNotebook() async throws {
         // Use the installed app’s offline WKWebView and the same exporter as Share PDF.
         let web = try await loadedNotebookEditor()
-        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "ipad-pdf-lines", withExtension: "json"))
-        let lines = try JSONDecoder().decode([String].self, from: Data(contentsOf: fixture))
+        let lines = try exerciseLines()
         let value = try await web.callAsyncJavaScript("""
             const {blank, inks, H} = await import(new URL("./engine.mjs", document.baseURI).href);
             const {bytes64, makePDF, readPDF, pdfTextItems, paintObject} = await import(new URL("./render.mjs", document.baseURI).href);
@@ -84,5 +88,32 @@ final class ExportedTextTests: XCTestCase {
             XCTAssertGreaterThan(selection.bounds(for: page).width, 55)
             XCTAssertEqual(selection.bounds(for: page).midY, page.bounds(for: .mediaBox).maxY - 64, accuracy: 5)
         }
+    }
+
+    @MainActor
+    func testCopyMixedParagraphOnOnePage() async throws {
+        let web = try await loadedNotebookEditor()
+        let lines = try exerciseLines()
+        let value = try await web.callAsyncJavaScript("""
+            const {blank, inks} = await import(new URL("./engine.mjs", document.baseURI).href);
+            const {bytes64, makePDF} = await import(new URL("./render.mjs", document.baseURI).href);
+            const book = blank();
+            book.objects = [{
+              id:crypto.randomUUID(), frame:[[40,50],[515,420]],
+              content:{text:{_0:lines.join("\\n"),_1:inks[0],_2:20}}
+            }];
+            return bytes64(await makePDF(book, null));
+            """, arguments: ["lines": lines], in: nil, contentWorld: .page)
+        let encoded = try XCTUnwrap(value as? String)
+        let bytes = try XCTUnwrap(Data(base64Encoded: encoded))
+        let document = try XCTUnwrap(PDFDocument(data: bytes))
+        XCTAssertEqual(document.pageCount, 1)
+        let page = try XCTUnwrap(document.page(at: 0))
+        let copied = try XCTUnwrap(page.selection(for: page.bounds(for: .mediaBox))?.string)
+        let pdf = XCTAttachment(data: bytes, uniformTypeIdentifier: "com.adobe.pdf")
+        pdf.name = "Mixed paragraph on one page"
+        pdf.lifetime = .keepAlways
+        add(pdf)
+        XCTAssertEqual(copied, lines.joined(separator: "\n"))
     }
 }
