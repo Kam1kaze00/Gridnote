@@ -1,8 +1,8 @@
 #!/bin/zsh
 set -euo pipefail
 setopt extendedglob
-if (( $# )) && [[ $# != 2 || $1 != --export-reader-fixture ]]; then
-  print -u2 "Usage: $0 [--export-reader-fixture output.pdf]"
+if (( $# )) && [[ $# != 2 || ( $1 != --export-reader-fixture && $1 != --export-reader-paragraph ) ]]; then
+  print -u2 "Usage: $0 [--export-reader-fixture|--export-reader-paragraph output.pdf]"
   exit 2
 fi
 output=${2:-}
@@ -17,9 +17,12 @@ cp web/reference.{html,css,js} "$scratch/"
 cp Tests/fixtures/exercise.{png,pdf} "$scratch/"
 swiftc -swift-version 5 "${sparkle[@]}" Sources/*.swift~Sources/main.swift Tests/Smoke.swift -o "$scratch/smoke"
 if [[ -n "$output" ]]; then
-  "$scratch/smoke" --export-reader-fixture Tests/fixtures/ipad-pdf-lines.json "$output"
+  "$scratch/smoke" "$1" Tests/fixtures/ipad-pdf-lines.json "$output"
   exit
 fi
+for sample in fixture paragraph; do
+  "$scratch/smoke" "--export-reader-$sample" Tests/fixtures/ipad-pdf-lines.json "$scratch/$sample.pdf"
+done
 GRIDNOTE_DEMO="$PWD/docs/examples/Series circuit.gridnote" "$scratch/smoke" "$scratch"
 swiftc -swift-version 5 "${sparkle[@]}" Sources/*.swift~Sources/main.swift Tests/Crash.swift -o "$scratch/crash"
 "$scratch/crash" edit "$scratch/crash-session" &

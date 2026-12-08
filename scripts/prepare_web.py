@@ -55,7 +55,7 @@ def build(destination, cache):
     vendor = destination / 'vendor'
     vendor.mkdir()
     cache.mkdir(exist_ok=True)
-    for name, (version, integrity) in packages.items():
+    for name in packages:
         data = package_bytes(name, cache)
         with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as tar:
             for member in tar:

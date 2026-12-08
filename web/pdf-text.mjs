@@ -87,7 +87,7 @@ export function pdfTextLayer(lib, doc) {
       const t = ctx.getTransform(), a=t.a/sx, b=t.b/sy, c=t.c/sx, d=t.d/sy;
       const tx=x+t.e/sx, ty=y+t.f/sy;
       const m = ctx.measureText("Mg"), baseline = top - (m.alphabeticBaseline ?? -0.82 * size);
-      const continuation = previousTop !== undefined && top !== previousTop;
+      const continuation = previousTop !== undefined && top !== previousTop && ctx.textAlign === "right";
       previousTop = top;
       let font, codes = "", start = 0;
       const visible = [];
@@ -97,7 +97,7 @@ export function pdfTextLayer(lib, doc) {
       function flush() {
         if (!visible.length) return;
         if (logicalRuns) {
-          writeLogicalLine(page, visible, left, baseline, size, {a,b,c,d,tx,ty,pageTop,continuation});
+          writeLogicalLine(page, visible, left, baseline, size, {a,b,c,d,tx,ty,pageTop,continuation,wordSpace:ctx.measureText(" ").width});
           visible.length = 0;
           return;
         }

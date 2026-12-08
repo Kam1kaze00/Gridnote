@@ -122,7 +122,7 @@ final class PDFTextExport {
       let origin = CGPoint(x: bounds.minX, y: baseline).applying(transform)
       self.records.append(["page": self.page, "glyphs": glyphs, "size": font.pointSize,
         "a": transform.a, "b": -transform.b, "c": transform.c, "d": -transform.d,
-        "x": origin.x, "y": origin.y, "continuation": continuation])
+        "x": origin.x, "y": origin.y, "continuation": continuation && used.minX > 0.5 && abs(used.maxX - bounds.width) < 1])
       continuation = true
     }
   }

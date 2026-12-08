@@ -1,50 +1,61 @@
 // Shared by browser, iPad and native Mac PDF export. All coordinates are PDF points.
 globalThis.GridnotePDFEncoding = function(lib, doc, loadFont) {
-const hex = n => n.toString(16).padStart(4, "0");
-const unicodeHex = s => Array.from({length:s.length}, (_, i) => hex(s.charCodeAt(i))).join("");
-function unicodeMap(entries) {
-  const parts = ["/CIDInit /ProcSet findresource begin 12 dict begin begincmap",
-    "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def",
-    "/CMapName /GridnoteUnicode def /CMapType 2 def",
-    "1 begincodespacerange <0000> <FFFF> endcodespacerange"];
-  for (let i = 0; i < entries.length; i += 100) {
-    const batch = entries.slice(i, i + 100);
-    parts.push(batch.length + " beginbfchar");
-    batch.forEach(({text}, j) => parts.push("<" + hex(i + j + 1) + "> <" + unicodeHex(text) + ">"));
-    parts.push("endbfchar");
-  }
-  parts.push("endcmap CMapName currentdict /CMap defineresource pop end end");
-  return parts.join("\n");
-}
-const rtlScript = /[\p{Script=Hebrew}\p{Script=Arabic}]/u;
-
-// An embedded left-to-right expression can occupy one contiguous interval within
-// a right-to-left line. Respect the shaping engine at ambiguous run boundaries.
-function rightToLeftRuns(visible) {
-  const glyphs = visible.slice().sort((a, b) => a.index - b.index);
-  if (!rtlScript.test(glyphs[0].text)) return null;
-  const runs = [];
-  let hasIsland = false;
-  for (let i = 0; i < glyphs.length;) {
-    const first = glyphs[i];
-    let end = i + 1;
-    if (!rtlScript.test(first.text) && first.text.trim()) {
-      while (end < glyphs.length && !rtlScript.test(glyphs[end].text)) end++;
-      while (end > i + 1 && !glyphs[end - 1].text.trim()) end--;
+  const hex = n => n.toString(16).padStart(4, "0");
+  const unicodeHex = s => Array.from({length:s.length}, (_, i) => hex(s.charCodeAt(i))).join("");
+  function unicodeMap(entries) {
+    const parts = ["/CIDInit /ProcSet findresource begin 12 dict begin begincmap",
+      "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def",
+      "/CMapName /GridnoteUnicode def /CMapType 2 def",
+      "1 begincodespacerange <0000> <FFFF> endcodespacerange"];
+    for (let i = 0; i < entries.length; i += 100) {
+      const batch = entries.slice(i, i + 100);
+      parts.push(batch.length + " beginbfchar");
+      batch.forEach(({text}, j) => parts.push("<" + hex(i + j + 1) + "> <" + unicodeHex(text) + ">"));
+      parts.push("endbfchar");
     }
-    const parts = glyphs.slice(i, end);
-    if (parts.some((g, j) => j && (g.index !== parts[j - 1].index + 1 ||
-        Math.abs(g.left - parts[j - 1].left - parts[j - 1].width) > 0.1))) return null;
-    const width = parts.reduce((sum, g) => sum + g.width, 0);
-    const previous = runs.at(-1);
-    if (previous && Math.abs(previous.left - first.left - width) > 0.1) return null;
-    const island = parts.length > 1;
-    hasIsland ||= island;
-    runs.push({text:parts.map(g => g.text).join(""), left:first.left, width, island});
-    i = end;
+    parts.push("endcmap CMapName currentdict /CMap defineresource pop end end");
+    return parts.join("\n");
   }
-  return hasIsland ? runs : null;
-}
+  const rtlScript = /[\p{Script=Hebrew}\p{Script=Arabic}]/u;
+
+  // An embedded left-to-right expression can occupy one contiguous interval within
+  // a right-to-left line. Respect the shaping engine at ambiguous run boundaries.
+  function rightToLeftRuns(visible, wordSpace) {
+    const glyphs = visible.slice().sort((a, b) => a.index - b.index);
+    if (!rtlScript.test(glyphs[0].text)) return null;
+    const runs = [];
+    let hasIsland = false;
+    for (let i = 0; i < glyphs.length;) {
+      const first = glyphs[i];
+      let end = i + 1;
+      if (!rtlScript.test(first.text) && first.text.trim()) {
+        while (end < glyphs.length && !rtlScript.test(glyphs[end].text)) end++;
+        while (end > i + 1 && !glyphs[end - 1].text.trim()) end--;
+      }
+      const parts = glyphs.slice(i, end);
+      if (parts.some((g, j) => j && (g.index !== parts[j - 1].index + 1 ||
+          Math.abs(g.left - parts[j - 1].left - parts[j - 1].width) > 0.1))) return null;
+      const width = parts.reduce((sum, g) => sum + g.width, 0);
+      const previous = runs.at(-1);
+      if (previous && Math.abs(previous.left - first.left - width) > 0.1) return null;
+      const island = parts.length > 1;
+      hasIsland ||= island;
+      runs.push({text:parts.map(g => g.text).join(""), left:first.left, width, island});
+      i = end;
+    }
+    if (!hasIsland) return null;
+    // Browser caret bounds can overlap the neighboring glyph. Recover the
+    // font's actual space advance while keeping the expression at its printed x.
+    if (wordSpace > 0) {
+      for (let i = 1; i < runs.length; i++) {
+        if (runs[i].text !== " ") continue;
+        const delta = Math.min(runs[i-1].width / 2, Math.max(0, wordSpace - runs[i].width));
+        runs[i-1].width -= delta;
+        runs[i].width += delta;
+      }
+    }
+    return runs;
+  }
 
   const {context} = doc, fonts = [];
   let activeFont, boundaryRef;
@@ -66,9 +77,9 @@ function rightToLeftRuns(visible) {
     }
     return {font, id};
   }
-  function writeLogicalLine(page, visible, left, baseline, size, {a,b,c,d,tx,ty,pageTop,continuation}) {
+  function writeLogicalLine(page, visible, left, baseline, size, {a,b,c,d,tx,ty,pageTop,continuation,wordSpace}) {
     const H = page.getHeight();
-    const runs = rightToLeftRuns(visible);
+    const runs = rightToLeftRuns(visible, wordSpace);
     if (runs) {
       const x = left + runs[0].left + runs[0].width;
       page.pushOperators(lib.pushGraphicsState(), lib.beginText(),
@@ -77,11 +88,16 @@ function rightToLeftRuns(visible) {
         // vertical axis about the center of the font's ascent/descent box.
         lib.setTextMatrix(a, -b, c, -d, a*x+c*(baseline-0.6*size)+tx,
           pageTop+H-(b*x+d*(baseline-0.6*size)+ty)));
+      let currentFont;
       for (const run of runs) {
         const {font, id} = glyphCode(run.text, Math.round(1000 * run.width / size));
         const name = lib.PDFName.of("GridnoteText" + fonts.indexOf(font));
-        page.node.setFontDictionary(name, font.ref);
-        page.pushOperators(lib.setFontAndSize(name, size), lib.setCharacterSqueeze(-100),
+        if (currentFont !== font) {
+          page.node.setFontDictionary(name, font.ref);
+          page.pushOperators(lib.setFontAndSize(name, size));
+          currentFont = font;
+        }
+        page.pushOperators(lib.setCharacterSqueeze(-100),
           lib.PDFOperator.of("BDC", [lib.PDFName.of("Span"),
             context.obj({ActualText:lib.PDFHexString.fromText(run.text)})]),
           lib.showText(lib.PDFHexString.of(hex(id))), lib.endMarkedContent());
@@ -93,7 +109,7 @@ function rightToLeftRuns(visible) {
           page.node.setFontDictionary(boundary, boundaryRef);
           page.pushOperators(lib.PDFOperator.of("BDC", [lib.PDFName.of("Span"),
             context.obj({ActualText:lib.PDFString.of("")})]), lib.setFontAndSize(boundary, size),
-            lib.showText(lib.PDFHexString.of("200b")), lib.endMarkedContent());
+            lib.showText(lib.PDFHexString.of("200b")), lib.setFontAndSize(name, size), lib.endMarkedContent());
         }
       }
       page.pushOperators(lib.endText(), lib.popGraphicsState());
@@ -128,7 +144,7 @@ function rightToLeftRuns(visible) {
         currentFont = font;
       }
       // Anchor the first two carets to their measured positions. Readers can
-      // otherwise join the start of a right-to-left line to the preceding line.
+      // otherwise join a right-aligned continuation to the preceding line.
       if (continuation && i < 2 && rtlScript.test(chars[0].text)) {
         const gx = left + char.x;
         page.pushOperators(lib.setTextMatrix(a, -b, -c, d, a*gx+c*baseline+tx, pageTop+H-(b*gx+d*baseline+ty)));
