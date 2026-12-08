@@ -17,7 +17,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Prepare bundled editor and Xcode project
         run: |
           command -v xcodegen || brew install xcodegen
@@ -49,7 +49,7 @@ jobs:
             xcrun xcresulttool get test-results summary --path build/iPadTests.xcresult
             xcrun xcresulttool export attachments --path build/iPadTests.xcresult --output-path build/iPad-screenshots
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ipad-screenshots-and-test-results
@@ -57,7 +57,7 @@ jobs:
             build/iPad-screenshots
             build/iPadTests.xcresult
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: unsigned-ipad-archive
           path: build/Gridnote-iPad.xcarchive
