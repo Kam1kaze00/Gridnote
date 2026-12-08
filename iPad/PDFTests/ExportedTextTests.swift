@@ -34,14 +34,26 @@ final class ExportedTextTests: XCTestCase {
             // The last formula is at the left edge of this right-to-left line.
             // Measure its ink on the notebook canvas independently of PDF selection.
             const ctx = document.createElement("canvas").getContext("2d");
-            let formula;
+            const formulas = [];
             paintObject(ctx, book.objects.at(-1), undefined, (line, x, top, size) => {
-              const text = "t > 3";
-              if (!line.endsWith(text)) throw Error("Expected the comparison exercise");
-              const width = ctx.measureText(text).width;
-              formula = [x + 1, x + width - 1, lines.length * H - top - size / 2];
+              const span = document.createElement("span");
+              Object.assign(span.style, {position:"absolute", direction:ctx.direction, font:ctx.font,
+                unicodeBidi:"isolate", whiteSpace:"pre"});
+              span.textContent = line;
+              document.body.append(span);
+              const box = span.getBoundingClientRect(), scale = ctx.measureText(line).width / box.width;
+              for (const text of ["x < 5", "t > 3"]) {
+                const begin = line.indexOf(text), range = document.createRange();
+                range.setStart(span.firstChild, begin);
+                range.setEnd(span.firstChild, begin + text.length);
+                const rects = Array.from(range.getClientRects()).filter(r => r.width);
+                formulas.push({text, start:x + (Math.min(...rects.map(r => r.left)) - box.left) * scale + 1,
+                  end:x + (Math.max(...rects.map(r => r.right)) - box.left) * scale - 1,
+                  y:lines.length * H - top - size / 2});
+              }
+              span.remove();
             });
-            return {pdf:bytes64(bytes), selected, formula};
+            return {pdf:bytes64(bytes), selected, formulas};
             """, arguments: ["lines": lines], in: nil, contentWorld: .page)
         let result = try XCTUnwrap(value as? [String: Any])
         XCTAssertEqual(result["selected"] as? [String], Array(lines.dropFirst(2)))
@@ -58,14 +70,15 @@ final class ExportedTextTests: XCTestCase {
         report.name = "iPad mixed-language selections"
         report.lifetime = .keepAlways
         add(report)
-        let endpoints = try XCTUnwrap(result["formula"] as? [Double])
-        XCTAssertEqual(endpoints.count, 3)
+        let formulas = try XCTUnwrap(result["formulas"] as? [[String: Any]])
+        XCTAssertEqual(formulas.count, 2)
         let lastPage = try XCTUnwrap(document.page(at: lines.count - 1))
-        if endpoints.count == 3 {
-            let start = CGPoint(x: endpoints[0], y: endpoints[2])
-            let end = CGPoint(x: endpoints[1], y: endpoints[2])
-            XCTAssertEqual(lastPage.selection(from: start, to: end)?.string, "t > 3",
-                           "Dragging over the printed formula should select its numbers and sign")
+        for formula in formulas {
+            let y = try XCTUnwrap(formula["y"] as? Double)
+            let start = CGPoint(x: try XCTUnwrap(formula["start"] as? Double), y: y)
+            let end = CGPoint(x: try XCTUnwrap(formula["end"] as? Double), y: y)
+            XCTAssertEqual(lastPage.selection(from: start, to: end)?.string, try XCTUnwrap(formula["text"] as? String),
+                           "Dragging across the printed expression should copy exactly its operands and sign")
         }
         // On WebKit a directional boundary can have a caret at the far side of
         // the Hebrew word. Export must keep its leading letter with the word.

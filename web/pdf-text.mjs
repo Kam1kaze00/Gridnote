@@ -32,9 +32,37 @@ function inside(x, y, [[left, top], [width, height]]) {
 }
 const rtlScript = /[\p{Script=Hebrew}\p{Script=Arabic}]/u;
 
+// An embedded left-to-right expression can occupy one contiguous interval within
+// a right-to-left line. Respect the shaping engine at ambiguous run boundaries.
+function rightToLeftRuns(visible) {
+  const glyphs = visible.slice().sort((a, b) => a.index - b.index);
+  if (!rtlScript.test(glyphs[0].text)) return null;
+  const runs = [];
+  let hasIsland = false;
+  for (let i = 0; i < glyphs.length;) {
+    const first = glyphs[i];
+    let end = i + 1;
+    if (!rtlScript.test(first.text) && first.text.trim()) {
+      while (end < glyphs.length && !rtlScript.test(glyphs[end].text)) end++;
+      while (end > i + 1 && !glyphs[end - 1].text.trim()) end--;
+    }
+    const parts = glyphs.slice(i, end);
+    if (parts.some((g, j) => j && (g.index !== parts[j - 1].index + 1 ||
+        Math.abs(g.left - parts[j - 1].left - parts[j - 1].width) > 0.1))) return null;
+    const width = parts.reduce((sum, g) => sum + g.width, 0);
+    const previous = runs.at(-1);
+    if (previous && Math.abs(previous.left - first.left - width) > 0.1) return null;
+    const island = parts.length > 1;
+    hasIsland ||= island;
+    runs.push({text:parts.map(g => g.text).join(""), left:first.left, width, island});
+    i = end;
+  }
+  return hasIsland ? runs : null;
+}
+
 export function pdfTextLayer(lib, doc) {
   const {context} = doc, fonts = [];
-  let metricsSpan, activeFont;
+  let metricsSpan, activeFont, boundaryRef;
   function newFont() {
     const entry = {ref:context.nextRef(), widths:new Map(), entries:[]};
     fonts.push(entry);
@@ -54,6 +82,34 @@ export function pdfTextLayer(lib, doc) {
     return {font, id};
   }
   function writeLogicalLine(page, visible, left, baseline, size, {a,b,c,d,tx,ty,pageTop}) {
+    const runs = rightToLeftRuns(visible);
+    if (runs) {
+      const x = left + runs[0].left + runs[0].width;
+      page.pushOperators(lib.pushGraphicsState(), lib.beginText(),
+        lib.setTextRenderingMode(lib.TextRenderingMode.Invisible),
+        lib.setTextMatrix(a, -b, -c, d, a*x+c*baseline+tx, pageTop+H-(b*x+d*baseline+ty)));
+      for (const run of runs) {
+        const {font, id} = glyphCode(run.text, Math.round(1000 * run.width / size));
+        const name = lib.PDFName.of("GridnoteText" + fonts.indexOf(font));
+        page.node.setFontDictionary(name, font.ref);
+        page.pushOperators(lib.setFontAndSize(name, size), lib.setCharacterSqueeze(-100),
+          lib.PDFOperator.of("BDC", [lib.PDFName.of("Span"),
+            context.obj({ActualText:lib.PDFHexString.fromText(run.text)})]),
+          lib.showText(lib.PDFHexString.of(hex(id))), lib.endMarkedContent());
+        if (run.island) {
+          // A zero-advance boundary separates the expression from the next
+          // Hebrew word when a reader rounds a drag endpoint to a caret.
+          const boundary = lib.PDFName.of("GridnoteBoundary");
+          boundaryRef ??= context.nextRef();
+          page.node.setFontDictionary(boundary, boundaryRef);
+          page.pushOperators(lib.PDFOperator.of("BDC", [lib.PDFName.of("Span"),
+            context.obj({ActualText:lib.PDFString.of("")})]), lib.setFontAndSize(boundary, size),
+            lib.showText(lib.PDFHexString.of("200b")), lib.endMarkedContent());
+        }
+      }
+      page.pushOperators(lib.endText(), lib.popGraphicsState());
+      return;
+    }
     const chars = visible.slice().sort((u, v) => u.index - v.index).flatMap(glyph =>
       Array.from(glyph.text, (text, index) => ({text, x:glyph.left, width:index ? 0 : glyph.width})));
     // A separator can have two visual carets at a directional boundary.
@@ -217,6 +273,13 @@ export function pdfTextLayer(lib, doc) {
       Flags:4, FontBBox:[0,-200,1000,800], ItalicAngle:0, Ascent:800, Descent:-200, CapHeight:700,
       StemV:80, FontFile2:stream(bytes,{Length1:bytes.length})}));
     const cidInfo = {Registry:lib.PDFString.of("Adobe"), Ordering:lib.PDFString.of("Identity"), Supplement:0};
+    if (boundaryRef) {
+      const descendant = context.register(context.obj({Type:"Font", Subtype:"CIDFontType2",
+        BaseFont:"GlyphLessFont", CIDSystemInfo:cidInfo, CIDToGIDMap:lib.PDFName.of("Identity"),
+        FontDescriptor:descriptor, DW:0}));
+      context.assign(boundaryRef, context.obj({Type:"Font", Subtype:"Type0", BaseFont:"GlyphLessFont",
+        Encoding:"Identity-H", DescendantFonts:[descendant], ToUnicode:stream(unicodeMap([]))}));
+    }
     for (const {ref,entries} of fonts) {
       const gids = new Uint8Array(2*(entries.length+1));
       entries.forEach((_, i) => { gids[2*i+3] = 1; });
