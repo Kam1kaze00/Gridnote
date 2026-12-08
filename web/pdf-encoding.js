@@ -59,6 +59,34 @@ globalThis.GridnotePDFEncoding = function(lib, doc, loadFont) {
 
   const {context} = doc, fonts = [];
   let activeFont, boundaryRef;
+  const readingOrder = new Map();
+  // Give readers the order of the printed lines explicitly. Geometry alone
+  // is ambiguous when several consecutive lines start with right-to-left ink.
+  function beginLine(page) {
+    let lines = readingOrder.get(page);
+    if (!lines) { lines = []; readingOrder.set(page, lines); }
+    const id = lines.length;
+    lines.push(context.nextRef());
+    page.pushOperators(lib.PDFOperator.of("BDC", [lib.PDFName.of("P"), context.obj({MCID:id})]));
+  }
+  function finishReadingOrder() {
+    if (!readingOrder.size) return;
+    const root = context.nextRef(), document = context.nextRef(), kids = [], parents = [];
+    for (const [page, lines] of readingOrder) {
+      const key = parents.length / 2;
+      page.node.set(lib.PDFName.of("StructParents"), lib.PDFNumber.of(key));
+      parents.push(key, lines);
+      lines.forEach((ref, id) => {
+        context.assign(ref, context.obj({Type:"StructElem", S:"P", P:document, Pg:page.ref, K:id}));
+        kids.push(ref);
+      });
+    }
+    context.assign(document, context.obj({Type:"StructElem", S:"Document", P:root, K:kids}));
+    context.assign(root, context.obj({Type:"StructTreeRoot", K:[document],
+      ParentTree:context.register(context.obj({Nums:parents})), ParentTreeNextKey:parents.length/2}));
+    doc.catalog.set(lib.PDFName.of("StructTreeRoot"), root);
+    doc.catalog.set(lib.PDFName.of("MarkInfo"), context.obj({Marked:true}));
+  }
   function newFont() {
     const entry = {ref:context.nextRef(), widths:new Map(), entries:[]};
     fonts.push(entry);
@@ -78,6 +106,7 @@ globalThis.GridnotePDFEncoding = function(lib, doc, loadFont) {
     return {font, id};
   }
   function writeLogicalLine(page, visible, left, baseline, size, {a,b,c,d,tx,ty,pageTop,continuation,wordSpace}) {
+    beginLine(page);
     const H = page.getHeight();
     const runs = rightToLeftRuns(visible, wordSpace);
     if (runs) {
@@ -112,7 +141,7 @@ globalThis.GridnotePDFEncoding = function(lib, doc, loadFont) {
             lib.showText(lib.PDFHexString.of("200b")), lib.setFontAndSize(name, size), lib.endMarkedContent());
         }
       }
-      page.pushOperators(lib.endText(), lib.popGraphicsState());
+      page.pushOperators(lib.endText(), lib.popGraphicsState(), lib.endMarkedContent());
       return;
     }
     const chars = visible.slice().sort((u, v) => u.index - v.index).flatMap(glyph =>
@@ -155,10 +184,11 @@ globalThis.GridnotePDFEncoding = function(lib, doc, loadFont) {
         context.obj({ActualText:lib.PDFHexString.fromText(char.text)})]),
         lib.showText(lib.PDFHexString.of(hex(id))), lib.endMarkedContent());
     }
-    page.pushOperators(lib.endText(), lib.popGraphicsState());
+    page.pushOperators(lib.endText(), lib.popGraphicsState(), lib.endMarkedContent());
   }
   async function embed() {
     if (!fonts.length) return;
+    finishReadingOrder();
     const bytes = new Uint8Array(await loadFont());
     const stream = (data, attributes) => context.register(context.flateStream(data, attributes));
     const descriptor = context.register(context.obj({Type:"FontDescriptor", FontName:"GlyphLessFont",
@@ -182,5 +212,5 @@ globalThis.GridnotePDFEncoding = function(lib, doc, loadFont) {
         Encoding:"Identity-H",DescendantFonts:[descendant],ToUnicode:stream(unicodeMap(entries))}));
     }
   }
-  return {glyphCode, writeLogicalLine, embed, fontName:font => "GridnoteText" + fonts.indexOf(font)};
+  return {glyphCode, beginLine, writeLogicalLine, embed, fontName:font => "GridnoteText" + fonts.indexOf(font)};
 };

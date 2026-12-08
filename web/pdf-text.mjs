@@ -19,7 +19,7 @@ function inside(x, y, [[left, top], [width, height]]) {
 const rtlScript = /[\p{Script=Hebrew}\p{Script=Arabic}]/u;
 
 export function pdfTextLayer(lib, doc) {
-  const {glyphCode, writeLogicalLine, embed, fontName} = globalThis.GridnotePDFEncoding(lib, doc, loadFont);
+  const {glyphCode, beginLine, writeLogicalLine, embed, fontName} = globalThis.GridnotePDFEncoding(lib, doc, loadFont);
   const {context} = doc;
   let metricsSpan;
   // Browser ranges provide shaped glyph positions, including kerning, ligatures,
@@ -101,6 +101,7 @@ export function pdfTextLayer(lib, doc) {
           visible.length = 0;
           return;
         }
+        beginLine(page);
         const name = lib.PDFName.of(fontName(font));
         page.node.setFontDictionary(name, font.ref);
         // Readers that honor ActualText can copy mixed-direction phrases in
@@ -116,6 +117,7 @@ export function pdfTextLayer(lib, doc) {
           lib.setTextMatrix(a, -b, -c, d, a*start+c*baseline+tx, pageTop+H-(b*start+d*baseline+ty)),
           lib.showText(lib.PDFHexString.of(codes)), lib.endText(), lib.popGraphicsState());
         if (reordered) page.pushOperators(lib.endMarkedContent());
+        page.pushOperators(lib.endMarkedContent());
         codes = "";
         visible.length = 0;
       }

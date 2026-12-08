@@ -105,8 +105,19 @@ final class ExportedTextTests: XCTestCase {
 
     @MainActor
     func testCopyMixedParagraphOnOnePage() async throws {
+        try await checkParagraph(exerciseLines(), name: "Mixed paragraph on one page")
+    }
+
+    @MainActor
+    func testConsecutiveRightToLeftLinesCopyFromTopToBottom() async throws {
+        try await checkParagraph(["x < 5", "t > 3", "At t > 3, x < 5",
+            "היחס x < 5 כאשר t > 3", "הערך y ≥ 4 כאשר x ≤ 7", "מהירות −12.5 m/s בזמן t = 3 s",
+            "מדידה 7.5 kΩ", "إذا كانت t > 3 فإن x < 5"], name: "Consecutive right-to-left lines")
+    }
+
+    @MainActor
+    private func checkParagraph(_ lines: [String], name: String) async throws {
         let web = try await loadedNotebookEditor()
-        let lines = try exerciseLines()
         let value = try await web.callAsyncJavaScript("""
             const {blank, inks} = await import(new URL("./engine.mjs", document.baseURI).href);
             const {bytes64, makePDF} = await import(new URL("./render.mjs", document.baseURI).href);
@@ -124,7 +135,7 @@ final class ExportedTextTests: XCTestCase {
         let page = try XCTUnwrap(document.page(at: 0))
         let copied = try XCTUnwrap(page.selection(for: page.bounds(for: .mediaBox))?.string)
         let pdf = XCTAttachment(data: bytes, uniformTypeIdentifier: "com.adobe.pdf")
-        pdf.name = "Mixed paragraph on one page"
+        pdf.name = name
         pdf.lifetime = .keepAlways
         add(pdf)
         let expected = lines.joined(separator: "\n")
