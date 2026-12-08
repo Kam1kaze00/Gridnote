@@ -42,13 +42,17 @@ const engines = require("playwright");
       const doc = await readPDF(Uint8Array.from(bytes)), pages=[];
       for (let n=1; n<=doc.numPages; n++) {
         const items=(await (await doc.getPage(n)).getTextContent()).items.filter(i => i.str);
-        pages.push(items.map(({str,transform,width}) => ({str,transform,width})));
+        pages.push(items.map(({str,transform,width,hasEOL}) => ({str,transform,width,hasEOL})));
       }
       await doc.destroy();
       return pages;
     }, Array.from(bytes));
     assert.equal(extracted.length,2);
-    const [first,second] = extracted.map(items=>items.map(i=>i.str).join(" ").replace(/\s+/g," "));
+    const [first,second] = extracted.map(items => items.map((item, i) => {
+      const next = items[i + 1];
+      const newLine = next && Math.abs(next.transform[5] - item.transform[5]) > 0.5;
+      return item.str + (item.hasEOL || newLine ? " " : "");
+    }).join("").replace(/\s+/g, " "));
     for (const text of ["Ohm’s law: V = IR","Resistivity Ω · ΔT · 温度 😀","שלום עולם","قوة 20 نيوتن",
       "One line wraps into several lines on this sheet","Quantity","Measured value","Current","20 mA",
       "if (x > 0) {","return x + 1;","Visible row","First sheet"]) assert(first.includes(text),text + " missing from " + first);

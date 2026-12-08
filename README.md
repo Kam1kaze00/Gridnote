@@ -42,7 +42,7 @@ Start with a worked exercise and use these tools to test yourself before class. 
 - **Work it out.** Add a highlighter mark, table, code block or shape. Drag **Shapes → X–Y axes** to lay out a graph. Use **Solve** to review a supported equation or code snippet. You can correct what the app reads before using the result.
 - **Organize and share.** Choose grid, ruled, dotted or plain paper. Open **Pages** to add or move sheets. **Clear Writing** removes Writer strokes on the current page. **Preview PDF**, **Export PDF** and the system share sheet use the same A4 page breaks.
 
-**Copying mixed Hebrew and English from a PDF.** On iPad or Safari, use **Export PDF** for Apple readers or choose **Export PDF for Firefox** from the notebook menu. In desktop Firefox the default targets Firefox and the menu offers **Export PDF for Apple Preview**. These alternate choices appear for mixed-direction notebooks. Check copied equations against the page, especially comparison signs and the order of numbers and units. [Test results and known limits](https://github.com/Kam1kaze00/Gridnote/issues/39#issuecomment-7484703632) · [Standard iPad sample](Tests/fixtures/ipad-mixed-language-standard.pdf) · [Firefox iPad sample](Tests/fixtures/ipad-mixed-language-firefox.pdf)
+**Copying Hebrew and English from a PDF.** Choose **Export PDF** on Mac or iPad. In Firefox or Apple Preview you can copy a complete exercise or drag across an inline comparison such as `x < 5` or `t > 3`. The same file keeps the Hebrew text, numbers and units searchable.
 
 ![An equation, linked loops and small mathematical symbols drawn with five Writer tips and both brush finishes on grid paper](docs/images/writer-tips.png)
 

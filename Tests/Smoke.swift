@@ -483,6 +483,40 @@ import WebKit
   }
   static func main() throws {
     _ = NSApplication.shared
+    if CommandLine.arguments.count == 4 && ["--export-reader-fixture", "--export-reader-paragraph"].contains(CommandLine.arguments[1]) {
+      let source = URL(fileURLWithPath: CommandLine.arguments[2])
+      let destination = URL(fileURLWithPath: CommandLine.arguments[3])
+      let lines = try JSONDecoder().decode([String].self, from: Data(contentsOf: source))
+      var book = Notebook()
+      book.objects = lines.enumerated().map { index, line in
+        NoteObject(
+          frame: CGRect(x: 40, y: CGFloat(index) * paperSize.height + 50, width: 515, height: 34),
+          content: .text(line, InkColor.colors[0].1, 20))
+      }
+      if CommandLine.arguments[1] == "--export-reader-paragraph" {
+        book.objects = [NoteObject(frame: CGRect(x: 40, y: 50, width: 515, height: 420),
+                                   content: .text(lines.joined(separator: "\n"), InkColor.colors[0].1, 20))]
+      }
+      let bytes = try PaperRenderer().export(book)
+      try bytes.write(to: destination, options: .atomic)
+      guard let document = PDFDocument(data: bytes) else { throw CocoaError(.fileReadCorruptFile) }
+      let paragraph = CommandLine.arguments[1] == "--export-reader-paragraph"
+      let expected = paragraph ? [lines.joined(separator: "\n")] : lines
+      for (index, line) in expected.enumerated() {
+        guard let page = document.page(at: index) else { throw CocoaError(.fileReadCorruptFile) }
+        expect(page.string == line, "Mac PDF preserves the source text on page \(index + 1)")
+        expect(page.selection(for: page.bounds(for: .mediaBox))?.string == line,
+               "selecting the entire Mac PDF page copies each source character once")
+      }
+      // Positions measured from the visible 20-point native exercise, independently of PDF search.
+      let last = document.page(at: expected.count - 1)!
+      let y: CGFloat = paragraph ? 610 : 777
+      for (left, right, formula) in [(41.0, 79.0, "t > 3"), (139.0, 180.0, "x < 5")] {
+        let selected = last.selection(from: CGPoint(x: left, y: y), to: CGPoint(x: right, y: y))
+        expect(selected?.string == formula, "Mac drag selects exactly " + formula)
+      }
+      return
+    }
     NSApp.setActivationPolicy(.regular)
     let qa = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
     let directory = qa.appendingPathComponent("session-" + UUID().uuidString, isDirectory: true)

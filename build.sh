@@ -8,6 +8,7 @@ build_tmp="$(mktemp -d "$destination/.gridnote-build.XXXXXXXX")"
 trap 'rm -rf "$build_tmp"' EXIT
 bundle="$build_tmp/Gridnote.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources" "$build_tmp/Gridnote.iconset"
+python3 scripts/native_pdf_resources.py "$bundle/Contents/Resources"
 cp web/{reference.html,reference.css,reference.js} "$bundle/Contents/Resources/"
 cp web/guide.html "$bundle/Contents/Resources/"
 mkdir -p "$bundle/Contents/Resources/assets"

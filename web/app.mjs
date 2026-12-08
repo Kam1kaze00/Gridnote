@@ -1,6 +1,5 @@
 import {pdfLines} from "./study-geometry.mjs";
 import {searchRecord} from "./store.mjs";
-import {mixedDirectionText} from "./pdf-text.mjs";
 import {around,center,uprightFrame,turned,dragAngle,normalAngle} from "./rotation.mjs";
 import { imageSize, initialImageSize } from "./image-size.mjs";
 import { releaseLookup, updatePanel } from "./updates.mjs";
@@ -207,7 +206,6 @@ const run = async (fn) => {
     notify(e?.message || String(e));
   }
 };
-const firefoxPDF = /Firefox\//.test(navigator.userAgent);
 const bundledIPad = navigator.userAgent.includes("Gridnote-iPad/");
 function download(blob, name) {
   const url = URL.createObjectURL(blob),
@@ -3237,12 +3235,6 @@ async function fileMenu() {
           });
         });
       });
-      const hasMixedText = (editing && mixedDirectionText(editor.value)) || book.objects.some(object =>
-        object.table ? object.table.cells.some(mixedDirectionText) : mixedDirectionText(object.content.text?._0 || ""));
-      if (hasMixedText) {
-        menuAction(firefoxPDF ? "Export PDF for Apple Preview" : "Export PDF for Firefox",
-          () => pdfAction(false, !firefoxPDF));
-      }
       menuAction("Continue on another device…", async () => {
         const id = book.id;
         await Promise.all([references.settled(), ...pendingImageImports]);
@@ -3413,14 +3405,13 @@ const importBook = serializeNotebookSwitch(async (file) => {
   await flush();
 });
 let activeExport = null;
-async function pdfAction(preview, firefoxOrder = firefoxPDF) {
+async function pdfAction(preview) {
   if (activeExport) return;
   finishText();
   finishGesture();
   const startPage = currentPage();
   const notebookID = book.id;
-  const readerSuffix = firefoxOrder === firefoxPDF ? "" : firefoxOrder ? " - Firefox" : " - Apple Preview";
-  const filename = title + (book.sourcePDF ? " - Annotated" : "") + readerSuffix + ".pdf";
+  const filename = title + (book.sourcePDF ? " - Annotated" : "") + ".pdf";
   const b = preview ? $("preview") : $("export");
   const caption = b.querySelector("span"), old = caption.textContent;
   const job = { source: null, render: null };
@@ -3434,7 +3425,7 @@ async function pdfAction(preview, firefoxOrder = firefoxPDF) {
       if (book.id !== notebookID || !$("welcome").hidden) return;
     }
     job.source = source;
-    job.render = makePDF(snapshot(), source, (p, n) => (caption.textContent = p + "/" + n), {firefoxOrder});
+    job.render = makePDF(snapshot(), source, (p, n) => (caption.textContent = p + "/" + n));
     const bytes = await job.render;
     const file = new File([bytes], filename, { type: "application/pdf" });
     if (!preview) {
