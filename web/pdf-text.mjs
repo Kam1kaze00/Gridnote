@@ -59,6 +59,11 @@ export function pdfTextLayer(lib, doc) {
   function writeLogicalLine(page, visible, left, baseline, size, {a,b,c,d,tx,ty,pageTop}) {
     const chars = visible.slice().sort((u, v) => u.index - v.index).flatMap(glyph =>
       Array.from(glyph.text, (text, index) => ({text, x:glyph.left, width:index ? 0 : glyph.width})));
+    // A separator can have two visual carets at a directional boundary.
+    // Give it its measured forward advance into the following character.
+    for (let i = chars.length - 2; i >= 0; i--) {
+      if (chars[i].text === " ") chars[i].x = chars[i+1].x - chars[i].width;
+    }
     const x = left + chars[0].x;
     const ops = [lib.pushGraphicsState(), lib.beginText(),
       lib.setTextRenderingMode(lib.TextRenderingMode.Invisible),
@@ -67,19 +72,14 @@ export function pdfTextLayer(lib, doc) {
     for (const [i, char] of chars.entries()) {
       const next = chars[i+1];
       const advance = (next ? next.x - char.x : char.width) / size;
-      // When the cursor crosses a directional boundary, PDF.js does not infer
-      // the trailing space from its displacement. Preserve it on the preceding
-      // glyph as well as recording the exact source scalar for marked-content readers.
-      const nextAdvance = next && (chars[i+2] ? chars[i+2].x - next.x : next.width);
-      const includeSpace = char.text !== " " && next?.text === " " && nextAdvance < size * 0.1;
-      const {font, id} = glyphCode(char.text + (includeSpace ? " " : ""), Math.round(1000*advance));
+      const {font, id} = glyphCode(char.text, Math.round(1000*advance));
       if (font !== currentFont) {
         const name = lib.PDFName.of("GridnoteText" + fonts.indexOf(font));
         page.node.setFontDictionary(name, font.ref);
         ops.push(lib.setFontAndSize(name, size));
         currentFont = font;
       }
-      ops.push(lib.PDFOperator.of("BDC", [lib.PDFName.of("Span"),
+      ops.push(lib.setCharacterSqueeze(100), lib.PDFOperator.of("BDC", [lib.PDFName.of("Span"),
         context.obj({ActualText:lib.PDFHexString.fromText(char.text)})]),
         lib.showText(lib.PDFHexString.of(hex(id))), lib.endMarkedContent());
     }
