@@ -161,10 +161,14 @@ globalThis.GridnotePDFEncoding = function(lib, doc, loadFont) {
     page.pushOperators(lib.pushGraphicsState(), lib.beginText(),
       lib.setTextRenderingMode(lib.TextRenderingMode.Invisible),
       lib.setTextMatrix(a, -b, -c, d, a*x+c*baseline+tx, pageTop+H-(b*x+d*baseline+ty)));
+    const anchorStart = continuation && rtlScript.test(chars[0].text);
     let currentFont;
     for (const [i, char] of chars.entries()) {
       const next = chars[i+1];
-      const advance = (next ? next.x - char.x : char.width) / size;
+      // The mark has its own absolute caret here. Give the vowel's base its
+      // measured ink width so Firefox does not infer a space inside the word.
+      const beforeAnchoredMark = anchorStart && i === 0 && next && /^\p{Mark}$/u.test(next.text);
+      const advance = (next && !beforeAnchoredMark ? next.x - char.x : char.width) / size;
       const {font, id} = glyphCode(char.text, Math.round(1000*advance));
       if (font !== currentFont) {
         const name = lib.PDFName.of("GridnoteText" + fonts.indexOf(font));
@@ -174,7 +178,7 @@ globalThis.GridnotePDFEncoding = function(lib, doc, loadFont) {
       }
       // Anchor the first two carets to their measured positions. Readers can
       // otherwise join a right-aligned continuation to the preceding line.
-      if (continuation && i < 2 && rtlScript.test(chars[0].text)) {
+      if (anchorStart && i < 2) {
         const gx = left + char.x;
         page.pushOperators(lib.setTextMatrix(a, -b, -c, d, a*gx+c*baseline+tx, pageTop+H-(b*gx+d*baseline+ty)));
       }

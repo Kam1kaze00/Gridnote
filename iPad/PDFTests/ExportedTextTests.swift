@@ -120,15 +120,25 @@ final class ExportedTextTests: XCTestCase {
         let web = try await loadedNotebookEditor()
         let value = try await web.callAsyncJavaScript("""
             const {blank, inks} = await import(new URL("./engine.mjs", document.baseURI).href);
-            const {bytes64, makePDF} = await import(new URL("./render.mjs", document.baseURI).href);
+            const {bytes64, makePDF, readPDF, pdfTextItems} = await import(new URL("./render.mjs", document.baseURI).href);
             const book = blank();
             book.objects = [{
               id:crypto.randomUUID(), frame:[[40,50],[515,420]],
               content:{text:{_0:lines.join("\\n"),_1:inks[0],_2:20}}
             }];
-            return bytes64(await makePDF(book, null));
+            const bytes = await makePDF(book, null);
+            const reader = await readPDF(bytes.slice());
+            try {
+              const items = await pdfTextItems(await reader.getPage(1));
+              return {pdf:bytes64(bytes), content:items.map(item => item.str).join("")};
+            } finally { await reader.destroy(); }
             """, arguments: ["lines": lines], in: nil, contentWorld: .page)
-        let encoded = try XCTUnwrap(value as? String)
+        let result = try XCTUnwrap(value as? [String: Any])
+        let readerText = try XCTUnwrap(result["content"] as? String)
+        for line in lines {
+            XCTAssertTrue(readerText.contains(line), "The browser PDF reader should preserve each phrase and its vowels")
+        }
+        let encoded = try XCTUnwrap(result["pdf"] as? String)
         let bytes = try XCTUnwrap(Data(base64Encoded: encoded))
         let document = try XCTUnwrap(PDFDocument(data: bytes))
         XCTAssertEqual(document.pageCount, 1)
