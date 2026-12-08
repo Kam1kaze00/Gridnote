@@ -12,6 +12,7 @@ scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 python3 scripts/sparkle.py "$scratch/sparkle"
 sparkle=(-F "$scratch/sparkle" -Xlinker -rpath -Xlinker "$scratch/sparkle")
+python3 scripts/native_pdf_resources.py "$scratch"
 cp web/reference.{html,css,js} "$scratch/"
 cp Tests/fixtures/exercise.{png,pdf} "$scratch/"
 swiftc -swift-version 5 "${sparkle[@]}" Sources/*.swift~Sources/main.swift Tests/Smoke.swift -o "$scratch/smoke"

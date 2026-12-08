@@ -15,7 +15,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 source_files = """
     ink-materials.mjs writer-grain.mjs image-size.mjs app.mjs blocks.mjs camera.mjs devices.mjs engine.mjs eraser.mjs
-    guide.html index.html launcher.html launcher.css launcher.js manifest.webmanifest pages.mjs render.mjs pdf-text.mjs
+    guide.html index.html launcher.html launcher.css launcher.js manifest.webmanifest pages.mjs render.mjs pdf-text.mjs pdf-encoding.js
     reference.js reference.css reference-divider.mjs rotation.mjs solver.js store.mjs study-geometry.mjs study.mjs style.css updates.mjs
 """.split()
 source_files += [p.relative_to(root / "web").as_posix() for p in sorted((root / "web/assets").glob("*")) if p.is_file() and not p.name.startswith(".")]
@@ -26,6 +26,20 @@ packages = {
     '@tesseract.js-data/eng': ('1.0.0','mbTumm6KQPUHyzTPQaF3ObXYnx0SqqfV2nabqFVQBwD6Kl7PhGSLSzOlfFTWy0P3BjghaSKA2W9GB19Jk+ZcTg=='),
     'pdf-lib': ('1.17.1', 'V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw==')
 }
+
+
+def package_bytes(name, cache):
+    version, integrity = packages[name]
+    short = name.split('/')[-1]
+    archive = cache / f'{short}-{version}.tgz'
+    if not archive.exists():
+        url = f'https://registry.npmjs.org/{name}/-/{short}-{version}.tgz'
+        with urllib.request.urlopen(url) as response:
+            archive.write_bytes(response.read())
+    data = archive.read_bytes()
+    if base64.b64encode(hashlib.sha512(data).digest()).decode() != integrity:
+        raise SystemExit(f'Integrity check failed for {name}')
+    return data
 
 
 def build(destination, cache):
@@ -42,15 +56,7 @@ def build(destination, cache):
     vendor.mkdir()
     cache.mkdir(exist_ok=True)
     for name, (version, integrity) in packages.items():
-        short = name.split('/')[-1]
-        archive = cache / f'{short}-{version}.tgz'
-        if not archive.exists():
-            url = f'https://registry.npmjs.org/{name}/-/{short}-{version}.tgz'
-            with urllib.request.urlopen(url) as response:
-                archive.write_bytes(response.read())
-        data = archive.read_bytes()
-        if base64.b64encode(hashlib.sha512(data).digest()).decode() != integrity:
-            raise SystemExit(f'Integrity check failed for {name}')
+        data = package_bytes(name, cache)
         with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as tar:
             for member in tar:
                 if not member.isfile() or not member.name.startswith('package/'):

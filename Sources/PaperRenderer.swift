@@ -138,18 +138,18 @@ final class PaperRenderer {
     context.restoreGState()
   }
 
-  func draw(_ object: NoteObject, context: CGContext) {
+  func draw(_ object: NoteObject, context: CGContext, exportText: PDFTextExport? = nil) {
     if let mask=object.rotationMask {
       context.saveGState();context.beginPath();context.addLines(between:mask);context.closePath();context.clip()
       var unmasked=object;unmasked.rotationMask=nil
-      draw(unmasked,context:context);context.restoreGState();return
+      draw(unmasked,context:context,exportText:exportText);context.restoreGState();return
     }
     if let angle=object.rotation, angle != 0, object.rotationAspect != nil {
       let f=object.uprightFrame
       context.saveGState();context.clip(to:object.frame)
       context.translateBy(x:f.midX,y:f.midY);context.rotate(by:angle * .pi / 180);context.translateBy(x:-f.midX,y:-f.midY)
       var upright=object;upright.frame=f;upright.layoutFrame=nil;upright.rotation=nil
-      draw(upright,context:context);context.restoreGState();return
+      draw(upright,context:context,exportText:exportText);context.restoreGState();return
     }
     switch object.content {
     case .ink(let points, let ink):
@@ -194,23 +194,28 @@ final class PaperRenderer {
       NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
       let layout = object.layoutFrame ?? object.frame
       if let grid = object.table {
-        drawTable(grid, in: layout, format: object.textFormat, context: context)
+        drawTable(grid, in: layout, format: object.textFormat, context: context, exportText: exportText)
       } else if let highlight = object.codeStyle {
         context.setFillColor(CGColor(gray: 0.965, alpha: 1))
         context.fill(layout)
-        CodeFormat.attributed(value, format: object.textFormat, highlighted: highlight).draw(
-          with: layout.insetBy(dx: 5, dy: 3), options: [.usesLineFragmentOrigin, .usesFontLeading])
+        drawText(CodeFormat.attributed(value, format: object.textFormat, highlighted: highlight),
+                 in: layout.insetBy(dx: 5, dy: 3), context: context, exportText: exportText)
       } else {
-        NSAttributedString(string: value, attributes: object.textFormat.attributes())
-          .draw(with: layout, options: [.usesLineFragmentOrigin, .usesFontLeading])
+        drawText(NSAttributedString(string: value, attributes: object.textFormat.attributes()),
+                 in: layout, context: context, exportText: exportText)
       }
       NSGraphicsContext.restoreGraphicsState()
       context.restoreGState()
     }
   }
 
+  private func drawText(_ text: NSAttributedString, in rect: CGRect, context: CGContext, exportText: PDFTextExport?) {
+    if let exportText { exportText.draw(text, in: rect, context: context) }
+    else { text.draw(with: rect, options: [.usesLineFragmentOrigin, .usesFontLeading]) }
+  }
+
   private func drawTable(
-    _ grid: TableGrid, in f: CGRect, format: NotebookTextFormat, context: CGContext
+    _ grid: TableGrid, in f: CGRect, format: NotebookTextFormat, context: CGContext, exportText: PDFTextExport?
   ) {
     guard grid.rows > 0, grid.columns > 0 else { return }
     context.setFillColor(CGColor(gray: 1, alpha: 0.95))
@@ -227,9 +232,8 @@ final class PaperRenderer {
       context.stroke(cell)
       var style = grid.formats?[grid.key(i)] ?? format
       style.size = min(style.size, cell.height * 0.64)
-      NSAttributedString(string: grid.cells[i], attributes: style.attributes(header: header))
-        .draw(
-          with: cell.insetBy(dx: 3, dy: 2), options: [.usesLineFragmentOrigin, .usesFontLeading])
+      drawText(NSAttributedString(string: grid.cells[i], attributes: style.attributes(header: header)),
+               in: cell.insetBy(dx: 3, dy: 2), context: context, exportText: exportText)
     }
   }
 
@@ -316,6 +320,7 @@ final class PaperRenderer {
     else {
       throw CocoaError(.fileWriteUnknown)
     }
+    let text = PDFTextExport()
     var pages = Array(repeating: [NoteObject](), count: notebook.usedPages)
     for object in notebook.objects {
       let first = max(0, min(pages.count - 1, Int(floor(object.frame.minY / paperSize.height))))
@@ -325,6 +330,7 @@ final class PaperRenderer {
     }
     for (index, objects) in pages.enumerated() {
       let top = CGFloat(index) * paperSize.height
+      text.page = index
       context.beginPDFPage(nil)
       context.translateBy(x: 0, y: paperSize.height + top)
       context.scaleBy(x: 1, y: -1)
@@ -333,11 +339,14 @@ final class PaperRenderer {
         page: index, design: notebook.paper(on: index),
         sourceIndex: notebook.sourceIndex(on: index),
         originalScale: notebook.originalPDFScale == true, context: context)
-      for object in objects { draw(object, context: context) }
+      for object in objects {
+        text.clip(to: object, pageTop: top)
+        draw(object, context: context, exportText: text)
+      }
       context.endPDFPage()
     }
     context.closePDF()
-    return output as Data
+    return try text.finish(output as Data)
   }
 
   static func decode(_ data: Data) -> CGImage? {
