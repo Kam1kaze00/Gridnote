@@ -3,6 +3,62 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const { chromium, firefox, webkit } = require("playwright");
 
+async function deletedWorksheetStorage(page) {
+  await page.click("#new");
+  await page.setInputFiles("#imagefile", path.join(__dirname, "fixtures/exercise.png"));
+  const photo = await waitForStoredValue(page, async () => {
+    const store = await import("./store.mjs");
+    const id = await store.loadState("last");
+    const object = (await store.loadRecord(id))?.book.objects.find(o => o.content.image);
+    return object && {id, objectId:object.id, png:object.content.image._0};
+  });
+  const read = async ({id, objectId}) => {
+    const result = req => new Promise((resolve, reject) => {
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const db = await result(indexedDB.open("gridnote-notebooks"));
+    try {
+      const tx = db.transaction(["books", "recovery", "assets"]);
+      const [current, backup, data] = await Promise.all([
+        result(tx.objectStore("books").get(id)), result(tx.objectStore("recovery").get(id)),
+        result(tx.objectStore("assets").get(id + "/" + objectId)),
+      ]);
+      return {objects:current.book.objects, backup:backup?.book.objects, data};
+    } finally { db.close(); }
+  };
+  await page.keyboard.press("Delete");
+  const savedCount = n => waitForStoredValue(page, async ({id,n}) => {
+    const {loadRecord} = await import("./store.mjs");
+    return (await loadRecord(id)).book.objects.length === n;
+  }, {id:photo.id,n});
+  await savedCount(0);
+  const deleted = await page.evaluate(read, photo);
+  assert.equal(deleted.backup[0].id, photo.objectId);
+  assert.equal(deleted.data, photo.png, "Recovery still owns the worksheet after deletion");
+
+  await page.keyboard.press("q");
+  const sheet = await page.locator("#sheet").boundingBox();
+  await page.mouse.move(sheet.x + 80, sheet.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(sheet.x + 120, sheet.y + 115);
+  await page.mouse.up();
+  await savedCount(1);
+  const replaced = await page.evaluate(read, photo);
+  assert(replaced.objects[0].content.ink);
+  assert(replaced.backup.every(o => !o.content.image));
+  assert.equal(typeof replaced.data, "undefined", "Release worksheet bytes after the recovery copy advances");
+
+  await page.keyboard.press("Control+z");
+  await savedCount(0);
+  await page.keyboard.press("Control+z");
+  await savedCount(1);
+  await page.reload();
+  await page.click("#continue");
+  await page.locator("#sheet").waitFor();
+  assert.equal((await page.evaluate(read, photo)).data, photo.png, "Undo restores the original image after reopening");
+}
+
 async function editHistory(page) {
   await page.click("#new");
   await page.keyboard.press("r");
@@ -556,7 +612,7 @@ async function backupRecovery(page) {
     engine === "chromium" && process.env.BROWSER_BIN ? { executablePath: process.env.BROWSER_BIN } : {});
   try {
     const failures = [];
-    for (const check of [interruptedErase, pageEdgeInk, backgroundSave, thumbnailJump, croppedExercises, editHistory, copySelectedNote, lastPage, inheritedPaper, backupRecovery, editDuringPDFOpen, unusedPage, staleView, keyboardActions, previewClipboard, exportWhileSwitching, imagesWhileSwitching, partialImageImport]) {
+    for (const check of [deletedWorksheetStorage, interruptedErase, pageEdgeInk, backgroundSave, thumbnailJump, croppedExercises, editHistory, copySelectedNote, lastPage, inheritedPaper, backupRecovery, editDuringPDFOpen, unusedPage, staleView, keyboardActions, previewClipboard, exportWhileSwitching, imagesWhileSwitching, partialImageImport]) {
       const page = await browser.newPage({ viewport: { width: 1024, height: 768 } });
       try {
         await page.goto(process.env.GRIDNOTE_URL);
