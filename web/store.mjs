@@ -46,21 +46,52 @@ export async function rememberNotebook(id, title) {
   state.put({ id, title }, "last-title");
   await finish(tx);
 }
-const known = new Set();
 function assetKey(id, field) {
   return id + "/" + field;
+}
+// Older notebooks stored ownership only in the individual object references.
+function storedAssetKeys(record) {
+  if (Array.isArray(record?.assetKeys)) return record.assetKeys;
+  const book = record?.book;
+  if (!book) return [];
+  const keys = [];
+  if (book.pdfRef === assetKey(book.id, "pdf")) keys.push(book.pdfRef);
+  for (const object of Array.isArray(book.objects) ? book.objects : []) {
+    const ref = object?.content?.image?.ref;
+    if (!ref) continue;
+    const key = assetKey(book.id, object.id);
+    if (ref === key || ref === key + "/ink") keys.push(ref);
+    if (object.originalRef === key) keys.push(key);
+  }
+  for (const photo of Array.isArray(book.referenceShelf?.items) ? book.referenceShelf.items : []) {
+    if (photo?.pngRef && photo.pngRef === assetKey(book.id, "reference/" + photo.id)) keys.push(photo.pngRef);
+  }
+  return keys;
 }
 export async function saveRecord(book, title, previousRevision, repairing = false) {
   const db = await database,
     tx = db.transaction(["books", "recovery", "assets", "state"], "readwrite");
   const done = finish(tx);
-  const record = { ...book },
-    pending = new Set();
+  const files = tx.objectStore("books"), backups = tx.objectStore("recovery");
+  const state = tx.objectStore("state"), assets = tx.objectStore("assets");
+  const [prior, last] = await Promise.all([request(files.get(book.id)), request(state.get("last"))]);
+  if ((prior?.book?.revision ?? null) !== previousRevision) {
+    tx.abort();
+    await done.catch(() => {});
+    throw Error("This notebook was changed in another window. Download an editable copy before reopening it.");
+  }
+  const priorKeys = new Set(storedAssetKeys(prior));
+  let outgoing = prior?.recoveryOnly;
+  if (!Array.isArray(outgoing)) {
+    // On the first edit after an upgrade, inspect the existing recovery copy once.
+    outgoing = prior || repairing ? storedAssetKeys(await request(backups.get(book.id))) : [];
+    state.delete("reference-backup/" + book.id);
+  }
+  // Consult the committed revision, since another window may have retired an image.
+  const record = { ...book }, currentKeys = new Set();
   const saveAsset = (key, data) => {
-    if (!known.has(key)) {
-      tx.objectStore("assets").put(data, key);
-      pending.add(key);
-    }
+    if (!currentKeys.has(key) && (repairing || !priorKeys.has(key))) assets.put(data, key);
+    currentKeys.add(key);
     return key;
   };
   if (record.sourcePDF) {
@@ -85,61 +116,44 @@ export async function saveRecord(book, title, previousRevision, repairing = fals
       return {...rest,pngRef:saveAsset(assetKey(book.id,"reference/"+photo.id),png)};
     })};
   }
-  const files = tx.objectStore("books"), backups = tx.objectStore("recovery");
-  const state = tx.objectStore("state");
-  const backupKeysState = "reference-backup/" + book.id;
-  const [prior,last,oldBackupKeys] = await Promise.all([
-    request(files.get(book.id)),request(state.get("last")),request(state.get(backupKeysState))
-  ]);
-  if ((prior?.book?.revision ?? null) !== previousRevision) {
-    tx.abort();
-    try {
-      await done;
-    } catch {}
-    throw Error(
-      "This notebook was changed in another window. Download an editable copy before reopening it.",
-    );
-  }
-  const saved = { book: record, title, updated: Date.now() };
+  const recoveryOnly = repairing ? [] : [...priorKeys].filter(key => !currentKeys.has(key));
+  const saved = { book: record, title, updated: Date.now(), assetKeys: [...currentKeys], recoveryOnly };
   const backup = repairing ? saved : prior;
   if (backup) backups.put(backup, book.id);
-  const referenceKeys = value => (value?.referenceShelf?.items || []).flatMap(photo => photo.pngRef ? [photo.pngRef] : []);
-  const backupKeys = referenceKeys(backup?.book);
-  const keep = new Set([...referenceKeys(record), ...backupKeys]);
-  const retired = (oldBackupKeys || []).filter(key => !keep.has(key));
-  if (backupKeys.length) state.put(backupKeys,backupKeysState);
-  else if (oldBackupKeys) state.delete(backupKeysState);
-  for (const key of retired) tx.objectStore("assets").delete(key);
+  // Keep the current and recoverable versions together in this transaction.
+  const backupKeys = repairing ? currentKeys : priorKeys;
+  const candidates = repairing ? new Set([...outgoing, ...priorKeys]) : outgoing;
+  for (const key of candidates) {
+    if (!currentKeys.has(key) && !backupKeys.has(key) && typeof key === "string" && key.startsWith(book.id + "/")) {
+      assets.delete(key);
+    }
+  }
   files.put(saved, book.id);
   // A late autosave from another window must preserve the last opened notebook.
   if (!prior && !repairing) state.put(book.id, "last");
   if ((!prior && !repairing) || last === book.id) state.put({ id: book.id, title }, "last-title");
   await done;
-  for (const key of retired) known.delete(key);
-  for (const key of pending) known.add(key);
   return book.revision;
 }
-async function expand(record) {
+async function expand(record, assets) {
   if (!record) return null;
   const book = { ...record.book };
   if (book.pdfRef) {
-    book.sourcePDF = await get("assets", book.pdfRef);
+    book.sourcePDF = await request(assets.get(book.pdfRef));
     if (!book.sourcePDF) throw Error("Missing PDF");
-    known.add(book.pdfRef);
     delete book.pdfRef;
   }
   book.objects = await Promise.all(
     book.objects.map(async (o) => {
       const ref = o.content.image?.ref;
       if (!ref) return o;
-      const data = await get("assets", ref);
+      const data = await request(assets.get(ref));
       if (!data) throw Error("Missing image");
-      known.add(ref);
       const restored = { ...o, content: { image: { _0: data } } };
       if (o.originalRef) {
-        restored.originalImage = await get("assets",o.originalRef);
+        restored.originalImage = await request(assets.get(o.originalRef));
         if (!restored.originalImage) throw Error("Missing original image");
-        known.add(o.originalRef);delete restored.originalRef;
+        delete restored.originalRef;
       }
       return restored;
     }),
@@ -147,23 +161,27 @@ async function expand(record) {
   if (book.referenceShelf) {
     book.referenceShelf = {...book.referenceShelf,items:await Promise.all(book.referenceShelf.items.map(async photo => {
       if (!photo.pngRef) return photo;
-      const {pngRef,...rest}=photo,png=await get("assets",pngRef);
+      const {pngRef,...rest}=photo,png=await request(assets.get(pngRef));
       if (!png) throw Error("Missing reference photo");
-      known.add(pngRef);return {...rest,png};
+      return {...rest,png};
     }))};
   }
   return { ...record, book: validate(book) };
 }
 export async function loadRecord(id) {
-  const current = await get("books", id);
+  // Read the record and its attachments from the same revision while another
+  // window autosaves. Its next save may retire the attachments in this one.
+  const db = await database, tx = db.transaction(["books", "recovery", "assets"]);
+  const assets = tx.objectStore("assets");
+  const current = await request(tx.objectStore("books").get(id));
   let problem;
   if (current) {
     try {
-      const record = await expand(current);
+      const record = await expand(current, assets);
       return { ...record, storedRevision: record.book.revision };
     } catch (error) { problem = error; }
   }
-  const backup = await expand(await get("recovery", id));
+  const backup = await expand(await request(tx.objectStore("recovery").get(id)), assets);
   if (!backup) {
     if (problem) throw problem;
     return null;
@@ -175,12 +193,13 @@ export async function loadRecord(id) {
   return { ...backup, book: { ...backup.book, revision }, storedRevision, recovered: true };
 }
 export async function searchRecord(id) {
-  const record = (await get("books", id)) ?? (await get("recovery", id));
+  const db = await database, tx = db.transaction(["books", "recovery", "assets"]);
+  const record = await request(tx.objectStore("books").get(id)) ?? await request(tx.objectStore("recovery").get(id));
   if (!record?.book) return null;
   return {
     ...record.book,
     sourcePDF:
-      record.book.sourcePDF || (record.book.pdfRef ? await get("assets", record.book.pdfRef) : null),
+      record.book.sourcePDF || (record.book.pdfRef ? await request(tx.objectStore("assets").get(record.book.pdfRef)) : null),
   };
 }
 export async function library() {
