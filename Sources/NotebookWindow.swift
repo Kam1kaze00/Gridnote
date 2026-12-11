@@ -181,7 +181,8 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
       }
     }
     referenceDock.visibility={ [weak self] open in self?.displayReferences(open) }
-    canvas.visitPractice = { [weak self] p in self?.jumpToPage(p) }
+    canvas.readingPosition = { [weak self] in self?.currentSpot }
+    canvas.visitPractice = { [weak self] spot in self?.restoreSpot(spot) }
     canvas.pinReference={ [weak self] data,name in self?.referenceDock.pin(data,name:name) }
     canvas.cleanReference={ [weak self] o in self?.referenceDock.clean(o) }
     referenceDock.isHidden=true
@@ -385,6 +386,9 @@ final class NotebookWindow: NSWindowController, NSWindowDelegate, NSPopoverDeleg
     canvas.finishText()
     if spot.closePagesOnReturn == true && !pagesSidebar.isHidden { togglePages(nil) }
     writingSpot = nil
+    restoreSpot(spot)
+  }
+  private func restoreSpot(_ spot: WritingSpot) {
     zoom = spot.zoom
     resizeCanvas(at: CGPoint(x: spot.x, y: spot.y))
     updateTools()

@@ -951,7 +951,8 @@ header .document svg { display: none; }
 @media (pointer:coarse) {#stage {--ref-edge:22px}}
 #selection-corner,#rotation-handle,#rotation-angle{position:absolute;z-index:2;transform:translate(-50%,-50%);background:#24473f;color:#dcfff3;border:1px solid #91cabb;min-width:28px;min-height:27px;padding:0 4px;touch-action:none}
 #rotation-handle{border-radius:50%;cursor:grab}#rotation-angle{border-radius:4px;pointer-events:none;min-height:auto}
-@media(pointer:coarse){#selection-corner,#rotation-handle{min-width:40px;min-height:40px}}
+#selection-corner,#rotation-handle{width:28px;height:28px}
+@media(pointer:coarse){#selection-corner,#rotation-handle{width:44px;height:44px}}
 @media (max-width:650px) {
   #stage {--reference-height:clamp(202px,39%,282px)}
   #reference-panel {
