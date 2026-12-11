@@ -118,6 +118,55 @@ const engines = require("playwright");
     await send("pointermove", 65, edge, "touch");
     await send("pointercancel", 65, edge, "touch", 0);
     await stopped();
+
+    // A narrow mark near the right margin can be scrolled partly under the toolbar.
+    // Tap the actual screen coordinates so another button can't silently steal the tap.
+    await place(0);
+    await page.keyboard.press("q");
+    const mark = (box.width - 18) / scale;
+    await send("pointerdown", mark, box.y + 200, "pen");
+    await send("pointermove", mark, box.y + 225, "pen");
+    await send("pointerup", mark, box.y + 250, "pen", 0);
+    await page.keyboard.press("w");
+    await page.touchscreen.tap(box.x + box.width - 18, box.y + 225);
+    const actions = page.getByRole("button", {name: "Selection actions", exact: true});
+    const rotate = page.getByRole("button", {name: "Rotate selection", exact: true});
+    await actions.waitFor({timeout: 4000});
+    await place(215);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+    const buttons = await Promise.all([actions, rotate, page.locator("#practice-again")].map(el => el.boundingBox()));
+    for (const [i, b] of buttons.entries()) {
+      assert(b, "all three actions fit beside this mark");
+      for (const other of buttons.slice(0, i)) {
+        assert(b.x + b.width <= other.x || other.x + other.width <= b.x ||
+          b.y + b.height <= other.y || other.y + other.height <= b.y, "separate selection targets");
+      }
+      assert(b.x >= box.x && b.y >= box.y && b.x + b.width <= box.x + box.width &&
+        b.y + b.height <= box.y + box.height, "button stays inside the paper viewport");
+      if (coarse) assert(b.width >= 44 && b.height >= 44, "full-size touch target");
+    }
+    for (const [i, title] of ["Selection", "Rotate selection"].entries()) {
+      const b = buttons[i];
+      await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+      assert.equal(await page.locator("#popover-heading").textContent({timeout: 3000}), title);
+      await page.keyboard.press("Escape");
+    }
+    await page.tap("#practice-again", {timeout: 3000});
+    await page.getByRole("button", {name: "Compare", exact: true}).waitFor({timeout: 4000});
+    assert.equal(await page.locator("#page").textContent(), "Page 3");
+    await page.tap("#zoomin");
+    await page.tap("#undo");
+    assert.equal(await page.locator("#page").textContent(), "Page 1");
+    assert(Math.abs(await scroll() - 215) < 2);
+    assert.equal(await page.locator("#zoom").textContent(), "100%");
+    await page.tap("#redo");
+    assert.equal(await page.locator("#page").textContent(), "Page 3");
+    assert.equal(await page.locator("#zoom").textContent(), "122%");
+    await place(0);
+    await page.tap("#undo");
+    assert.equal(await scroll(), 0, "undo away from practice leaves the current view alone");
+    console.log("PASS separate selection, rotate and practice controls at the paper edge");
     console.log("PASS cross-page selection, move, resize, lasso, reverse scroll, retreat, release and cancel");
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

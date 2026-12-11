@@ -76,6 +76,7 @@
   );
   await until(() => !get("selection").hidden);
   await until(() => !get("practice-again").hidden);
+  const view = get("view"), before = [view.scrollLeft, view.scrollTop];
   get("practice-again").click();
   await until(
     () =>
@@ -89,6 +90,16 @@
     saved.objects.length !== 2
   )
     throw Error("Practice changed the original or lost the question");
+  if (view.scrollLeft > 1) throw Error("Practice opened past the question");
+  get("zoomin").click();
+  const practiceZoom = get("zoom").textContent;
+  get("undo").click();
+  if (get("zoom").textContent !== "200%" || Math.abs(view.scrollLeft - before[0]) > 2 ||
+      Math.abs(view.scrollTop - before[1]) > 2)
+    throw Error("Undo lost the exercise position");
+  get("redo").click();
+  if (get("zoom").textContent !== practiceZoom || get("selection").textContent !== "Compare")
+    throw Error("Redo did not restore the practice page");
   get("selection").click();
   if (!get("popover").querySelector(".practice-sheets"))
     throw Error("Compare is unavailable");

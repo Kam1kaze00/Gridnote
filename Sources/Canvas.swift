@@ -474,7 +474,8 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
   var active = false
   var notebook = Notebook()
   var renderer = PaperRenderer()
-  var visitPractice: ((Int) -> Void)?
+  var readingPosition: (() -> WritingSpot?)?
+  var visitPractice: ((WritingSpot) -> Void)?
   var pinReference: ((Data,String)->Void)?
   var cleanReference: ((NoteObject)->Void)?
   private var referenceRegion: CGRect?
@@ -1502,8 +1503,11 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
     finishGesture()
     applyPageOrder(arrangedPages(notebook, order: order), order: order, name: name)
   }
-  private func applyPageOrder(_ next: Notebook, order: [Int?], name: String) {
+  private func applyPageOrder(
+    _ next: Notebook, order: [Int?], name: String, practice: WritingSpot? = nil
+  ) {
     let previous = notebook
+    let origin = practice == nil ? nil : readingPosition?()
     let group = !history.isUndoing && !history.isRedoing
     if group { history.beginUndoGrouping() }
     let oldCount = previous.usedPages
@@ -1511,7 +1515,11 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
     for (new, old) in order.enumerated() {
       if let old { inverse[old] = new }
     }
-    history.registerUndo(withTarget: self) { $0.applyPageOrder(previous, order: inverse, name: name) }
+    history.registerUndo(withTarget: self) { canvas in
+      // Don't interrupt a student who has since moved to a different page.
+      let destination = practice?.page == canvas.currentPage ? origin : nil
+      canvas.applyPageOrder(previous, order: inverse, name: name, practice: destination)
+    }
     pageOrderChanged?(order, oldCount)
     history.setActionName(name)
     if group { history.endUndoGrouping() }
@@ -1521,6 +1529,7 @@ final class NoteCanvas: NSView, NSTextViewDelegate {
     setSelection([])
     needsDisplay = true
     didEdit?()
+    if let practice { visitPractice?(practice) }
   }
 
   var selectionCount: Int { selection.count }
@@ -2234,8 +2243,11 @@ extension NoteCanvas {
       from: notebook.objects, to: list,
       name: restore ? "Restore Paper Background" : "Remove Paper Background")
   }
+  private func practiceStart(_ page: Int) -> WritingSpot {
+    WritingSpot(zoom: readingPosition?()?.zoom ?? 1, x: 0, y: CGFloat(page) * paperSize.height, page: page)
+  }
   @objc private func openPractice(_ sender: NSMenuItem) {
-    setSelection([]); chooseTool(.brush); visitPractice?(sender.tag)
+    setSelection([]); chooseTool(.brush); visitPractice?(practiceStart(sender.tag))
   }
   @objc func practiceAgain(_ sender: Any?) {
     guard let area = referenceRegion ?? selectedBounds, area.width > 0, area.height > 0,
@@ -2261,9 +2273,8 @@ extension NoteCanvas {
       ]
     let old = notebook.usedPages
     let order = (0...page).map { $0 < old ? Optional($0) : nil }
-    applyPageOrder(next, order: order, name: "Practice Again")
+    applyPageOrder(next, order: order, name: "Practice Again", practice: practiceStart(page))
     chooseTool(.brush)
-    visitPractice?(page)
   }
   func selectionSnapshot() -> Data? {
     guard let f = referenceRegion ?? selectedBounds, f.width > 0, f.height > 0 else { return nil }
@@ -2362,33 +2373,63 @@ extension NoteCanvas {
       rotationHandle.isHidden = true; return
     }
     let k = max(0.1, scale), v = visibleRect
-    func place(_ b: NSButton, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat) {
-      let size = CGSize(width: w / k, height: 24 / k)
-      let pos = CGPoint(
-        x: max(v.minX, min(v.maxX - size.width, x - size.width / 2)),
-        y: max(v.minY, min(v.maxY - size.height, y - size.height / 2)))
-      let rect = CGRect(origin: pos, size: size); if b.frame != rect { b.frame = rect }
-      b.layer?.cornerRadius = b === rotationHandle ? 12 / k : 5 / k; b.isHidden = false
+    let margin = 3 / k, height = 24 / k
+    let paper = v.insetBy(dx: margin, dy: margin)
+    let mark = f.insetBy(dx: -12 / k, dy: -12 / k)
+    func pinned(_ x: CGFloat, _ y: CGFloat, width: CGFloat) -> CGRect {
+      let w = width / k
+      return CGRect(
+        x: max(paper.minX, min(paper.maxX - w, x - w / 2)),
+        y: max(paper.minY, min(paper.maxY - height, y - height / 2)),
+        width: w, height: height)
     }
-    place(selectionCorner, f.maxX + 15 / k, f.minY - 18 / k, 30)
-    if rotationStart == nil && f.maxY + 32 / k < v.maxY && v.width * k > 108 {
-      place(practiceButton, f.minX + 52 / k, f.maxY + 19 / k, 104)
-      practiceButton.font = .systemFont(ofSize: 12 / k, weight: .medium)
-    } else {
-      practiceButton.isHidden = true
+    func place(_ b: NSButton, _ rect: CGRect) {
+      if b.frame != rect { b.frame = rect }
+      b.layer?.cornerRadius = b === rotationHandle ? 12 / k : 5 / k
+      b.isHidden = false
     }
+    var corner = pinned(mark.maxX + 15 / k, mark.minY - height / 2, width: 30)
+    if corner.intersects(mark), mark.minX - 30 / k >= paper.minX {
+      corner = pinned(mark.minX - 15 / k, corner.midY, width: 30)
+    }
+    place(selectionCorner, corner)
+    var handles = [corner]
     if referenceRegion == nil, let o = selectedObject {
-      let a = (o.rotation ?? 0) * .pi / 180, reach = o.uprightFrame.height / 2 + 22 / k
-      var x = f.midX + sin(a) * reach, y = f.midY - cos(a) * reach
-      if hypot(x - selectionCorner.frame.midX, y - selectionCorner.frame.midY) < 32 / k {
-        x = f.midX - sin(a) * reach; y = f.midY + cos(a) * reach
+      let a = (o.rotation ?? 0) * .pi / 180, reach = o.uprightFrame.height / 2 + 24 / k
+      let dx = sin(a) * reach, dy = -cos(a) * reach
+      // Compare final frames. Scrolling can pin both buttons to the same corner.
+      let preferred = pinned(f.midX + dx, f.midY + dy, width: 24)
+      let candidates = [
+        preferred,
+        pinned(corner.minX - 16 / k, corner.midY, width: 24),
+        pinned(corner.maxX + 16 / k, corner.midY, width: 24),
+        pinned(f.midX - dx, f.midY - dy, width: 24),
+        pinned(corner.midX, corner.maxY + 16 / k, width: 24),
+        pinned(corner.midX, corner.minY - 16 / k, width: 24),
+      ].filter { !corner.insetBy(dx: -margin, dy: -margin).intersects($0) }
+      let best = candidates.first { rect in
+        !rect.intersects(mark) || (rect == preferred &&
+          abs(rect.midX - f.midX - dx) < 0.001 && abs(rect.midY - f.midY - dy) < 0.001)
       }
-      place(rotationHandle, x, y, 24)
-      if rotationHandle.frame.insetBy(dx: -3 / k, dy: -3 / k).intersects(practiceButton.frame) {
-        practiceButton.isHidden = true
+      if let handle = best ?? candidates.first {
+        place(rotationHandle, handle)
+        handles.append(handle)
+      } else {
+        rotationHandle.isHidden = true
       }
     } else {
       rotationHandle.isHidden = true
+    }
+    var practice = pinned(f.minX + 52 / k, mark.maxY + height / 2, width: 104)
+    practice.origin.y = mark.maxY
+    for rect in handles where rect.maxX + margin > practice.minX && rect.minX - margin < practice.maxX {
+      practice.origin.y = max(practice.minY, rect.maxY + 4 / k)
+    }
+    if rotationStart == nil && paper.contains(practice) {
+      place(practiceButton, practice)
+      practiceButton.font = .systemFont(ofSize: 12 / k, weight: .medium)
+    } else {
+      practiceButton.isHidden = true
     }
   }
   @objc private func cornerMenu(_ sender: NSButton) {

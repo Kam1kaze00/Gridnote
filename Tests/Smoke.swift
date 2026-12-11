@@ -1382,6 +1382,40 @@ import WebKit
     expect(
       preferences.eraseMode == .stroke && preferences.scrollSpeed == 0.30
         && canvas.notebook.objects == whole, "restore all settings preserves notebook")
+    do {
+      owner.fitWidth(nil)
+      owner.jumpToPage(0)
+      let x = paperSize.width - 10
+      stroke([(x, 170), (x, 210)])
+      owner.zoomIn(nil)
+      let clip = owner.scrollView.contentView, scale = canvas.scale
+      clip.scroll(to: CGPoint(x: canvas.frame.width - clip.bounds.width, y: 184 * scale))
+      owner.scrollView.reflectScrolledClipView(clip)
+      let position = clip.bounds.origin
+      canvas.chooseTool(.selector)
+      canvas.setSelection([canvas.notebook.objects.last!.id])
+      canvas.refreshTool()
+      let controls = visibleViews(NSButton.self, in: canvas).filter {
+        ["Selection actions", "Rotate selection", "Practice Again"].contains($0.accessibilityLabel() ?? "")
+      }
+      let separate = controls.allSatisfy { a in
+        canvas.visibleRect.contains(a.frame) &&
+          controls.allSatisfy { b in a === b || !a.frame.intersects(b.frame) }
+      }
+      canvas.practiceAgain(nil)
+      expect(owner.page == 1 && clip.bounds.minX < 1, "Practice Again opens at the new question")
+      owner.fitWidth(nil)
+      owner.undoEdit(nil)
+      expect(controls.count == 3 && separate, "selection actions stay separate at the top right")
+      expect(owner.page == 0 && abs(canvas.scale - scale) < 0.001 &&
+        clip.bounds.origin.distance(to: position) < 1.5, "undo practice restores the exercise and zoom")
+      owner.redoEdit(nil)
+      expect(owner.page == 1 && canvas.notebook.practiceLinks?.count == 1,
+        "redo returns to the linked practice page")
+      owner.jumpToPage(0)
+      owner.undoEdit(nil)
+      expect(clip.bounds.minY < 1, "undo away from practice leaves the current view alone")
+    }
     var pdfBook = Notebook(
       sourcePDF: try Data(contentsOf: qa.appendingPathComponent("exercise.pdf")), sourcePages: 2)
     pdfBook.objects = [text1]

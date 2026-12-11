@@ -394,8 +394,14 @@ function stepHistory(direction) {
   const [from, to] = direction === "redo" ? [redo, undo] : [undo, redo];
   const entry = from.pop();
   if (!entry) return;
+  // Only follow the practice jump if the student is still on its destination.
+  const jump = entry.practiceJump;
+  const returnTo = jump && jump.from === currentPage() ? jump.to : null;
   if (entry.document) {
-    to.push({ document: book, label: entry.label, order: trackPageOrder(entry.order, pageCount(book)) });
+    to.push({
+      document: book, label: entry.label, order: trackPageOrder(entry.order, pageCount(book)),
+      practiceJump: returnTo && { from: returnTo.page, to: currentSpot() },
+    });
     book = { ...entry.document, referenceShelf:book.referenceShelf, revision: book.revision };
     pdfCache.clear();
     recordView();
@@ -411,6 +417,7 @@ function stepHistory(direction) {
   }
   selection.clear();referenceRegion=null;
   touchSave();
+  if (returnTo) return restoreSpot(returnTo);
   resize();
   refresh();
 }
@@ -558,6 +565,9 @@ $("back-to-writing").onclick = () => {
   const spot = writingSpot;
   if (spot.closePagesOnReturn === true && !pagesPanel.hidden) togglePages();
   writingSpot = null;
+  restoreSpot(spot);
+};
+function restoreSpot(spot) {
   zoom = spot.zoom;
   pages = Math.max(pages, Math.ceil(spot.y / H) + 2);
   resize();
@@ -565,11 +575,11 @@ $("back-to-writing").onclick = () => {
   refresh();
   sheet.focus({preventScroll: true});
   recordView(true);
-};
+}
 
-function jumpPage(p) {
+function jumpPage(p, x = view.scrollLeft) {
   resize();
-  view.scrollTo(view.scrollLeft, p * H * scale);
+  view.scrollTo(x, p * H * scale);
   refresh();
   recordView();
 }
@@ -3352,7 +3362,7 @@ function selectionMenu(anchor = $("selection")) {
         )
           menuAction("Open attempt · Page " + (link.page + 1), () => {
             pickTool("brush");
-            jumpPage(link.page);
+            jumpPage(link.page, 0);
             refresh();
           });
       }
@@ -4053,49 +4063,85 @@ const references=GridnoteReferences.mount(referencePanel,{
 const syncReferenceSize = referenceDivider($("reference-divider"), $("stage"), pagesPanel,
   () => references.state, (key, size) => references.setPanelSize(key, size));
 $("references").onclick=()=>{finishText();closePop();references.open(referencePanel.hidden);(referencePanel.hidden?sheet:referencePanel).focus({preventScroll:true})};
-function positionSelectionActions(){
-  const items=effective()==="selector"&&!editing?selected():[],region=effective()==="selector"&&!editing?referenceRegion:null;
-  const f=region||groupRect(items),visible=!!f&&(!gesture||rotationDrag);
-  const practice=$("practice-again");
-  practice.hidden=true;
-  cornerAction.hidden=!visible;turnHandle.hidden=!visible||items.length!==1||!!region;
-  angleBadge.hidden=!rotationDrag?.changed;if(!visible)return;
-  const [[x,y],[w,h]]=f,scrollX=view.scrollLeft,scrollY=view.scrollTop;
-  if((x+w)*scale<scrollX||x*scale>scrollX+view.clientWidth||(y+h)*scale<scrollY||y*scale>scrollY+view.clientHeight){cornerAction.hidden=turnHandle.hidden=angleBadge.hidden=true;return}
-  const pos=(el,px,py)=>{el.style.left=clamp(px,scrollX+21,Math.max(scrollX+21,scrollX+view.clientWidth-21))+"px";el.style.top=clamp(py,scrollY+19,Math.max(scrollY+19,scrollY+view.clientHeight-20))+"px"};
-  pos(cornerAction,(x+w)*scale+16,y*scale-19);
-  const touch = matchMedia("(pointer: coarse)").matches,
-    height = touch ? 44 : 28,
-    width = touch ? 116 : 104;
-  const left = clamp(x * scale, scrollX + 3, scrollX + view.clientWidth - width - 3),
-    top = (y + h) * scale + 9;
-  if (
-    !rotationDrag &&
-    top + height < scrollY + view.clientHeight &&
-    top >= scrollY &&
-    view.clientWidth >= width + 6
-  ) {
-    practice.hidden = false;
-    practice.style.left = left + "px";
-    practice.style.top = top + "px";
+function positionSelectionActions() {
+  const active = effective() === "selector" && !editing && (!gesture || rotationDrag);
+  const items = active ? selected() : [];
+  const region = active && referenceRegion;
+  const frame = region || groupRect(items);
+  const practice = $("practice-again");
+  if (!frame) {
+    cornerAction.hidden = turnHandle.hidden = angleBadge.hidden = practice.hidden = true;
+    return;
   }
-  if(!turnHandle.hidden){const o=items[0],base=uprightFrame(o),p=center(f),a=(o.rotation||0)*Math.PI/180,reach=base[1][1]*scale/2+25;
-    let hx=p[0]*scale+Math.sin(a)*reach,hy=p[1]*scale-Math.cos(a)*reach;
-    if(Math.hypot(hx-parseFloat(cornerAction.style.left),hy-parseFloat(cornerAction.style.top))<42){hx=p[0]*scale-Math.sin(a)*reach;hy=p[1]*scale+Math.cos(a)*reach}
-    pos(turnHandle, hx, hy);
-    if (
-      !practice.hidden &&
-      hx + 24 > left &&
-      hx - 24 < left + width &&
-      hy + 24 > top &&
-      hy - 24 < top + height
-    )
-      practice.hidden = true;
+  const [[x, y], [w, h]] = frame;
+  const left = x * scale, right = (x + w) * scale, top = y * scale, bottom = (y + h) * scale;
+  const sx = view.scrollLeft, sy = view.scrollTop, width = view.clientWidth, height = view.clientHeight;
+  if (right < sx || left > sx + width || bottom < sy || top > sy + height) {
+    cornerAction.hidden = turnHandle.hidden = angleBadge.hidden = practice.hidden = true;
+    return;
+  }
+  cornerAction.hidden = false;
+  turnHandle.hidden = items.length !== 1 || !!region;
+  angleBadge.hidden = !rotationDrag?.changed;
+
+  // The two square buttons share a size. Check their final positions after
+  // pinning to the viewport, where separate anchors can land on the same pixel.
+  const half = cornerAction.offsetWidth / 2, inset = half + 3, step = 2 * half + 4;
+  const pin = (px, py) => [
+    clamp(px, sx + inset, sx + width - inset),
+    clamp(py, sy + inset, sy + height - inset),
+  ];
+  const place = (el, [px, py]) => {
+    el.style.left = px + "px";
+    el.style.top = py + "px";
+  };
+  const clearance = half + 12; // Leave the four resize grips accessible.
+  const coversMark = ([px, py]) => px > left - clearance && px < right + clearance &&
+    py > top - clearance && py < bottom + clearance;
+  let corner = pin(right + clearance, top - clearance);
+  if (coversMark(corner) && left - clearance >= sx + inset)
+    corner = pin(left - clearance, top - clearance);
+  place(cornerAction, corner);
+  const handles = [corner];
+  if (!turnHandle.hidden) {
+    const item = items[0], angle = (item.rotation || 0) * Math.PI / 180;
+    const reach = uprightFrame(item)[1][1] * scale / 2 + clearance;
+    const dx = Math.sin(angle) * reach, dy = -Math.cos(angle) * reach;
+    const cx = (left + right) / 2, cy = (top + bottom) / 2;
+    const [ax, ay] = corner;
+    // Keep the knob on the rotating top edge, even when that edge passes
+    // through the axis-aligned selection box. Only pinned knobs need rerouting.
+    const preferred = pin(cx + dx, cy + dy);
+    const candidates = [
+      preferred,
+      pin(ax - step, ay), pin(ax + step, ay),
+      pin(cx - dx, cy - dy),
+      pin(ax, ay + step), pin(ax, ay - step),
+    ].filter(([px, py]) => Math.abs(px - ax) >= step || Math.abs(py - ay) >= step);
+    const handle = candidates.find(p =>
+      (p === preferred && p[0] === cx + dx && p[1] === cy + dy) || !coversMark(p)
+    ) || candidates[0];
+    if (handle) {
+      place(turnHandle, handle);
+      handles.push(handle);
+    } else turnHandle.hidden = true;
     if (!angleBadge.hidden) {
-      pos(angleBadge, p[0] * scale, p[1] * scale);
-      angleBadge.value = (o.rotation || 0) + "°";
+      place(angleBadge, pin(cx, cy));
+      angleBadge.value = (item.rotation || 0) + "°";
     }
   }
+
+  // Keep Practice Again immediately below the mark or the pinned buttons.
+  // It is also available in Selection when there's no room on the paper.
+  const pw = matchMedia("(pointer: coarse)").matches ? 116 : 104, ph = half * 2;
+  const px = clamp(left, sx + 3, sx + width - pw - 3);
+  let py = bottom + 12;
+  for (const [hx, hy] of handles) {
+    if (hx + half + 4 > px && hx - half - 4 < px + pw)
+      py = Math.max(py, hy + half + 4);
+  }
+  practice.hidden = !!rotationDrag || width < pw + 6 || py + ph > sy + height - 3;
+  if (!practice.hidden) place(practice, [px, py]);
 }
 $("practice-again").onclick=()=>run(startPractice);
 cornerAction.onclick=()=>selectionMenu(cornerAction);
@@ -4151,7 +4197,10 @@ async function startPractice() {
   if (page >= 99999) throw Error("This notebook is at its page limit.");
   const factor = Math.min(1, (W - 88) / w, (H * 0.52) / h);
   const order = Array.from({ length: page + 1 }, (_, i) => (i < count ? i : null));
-  recordUndo({ document: book, order: trackPageOrder(order, count), label: "Practice Again" });
+  recordUndo({
+    document: book, order: trackPageOrder(order, count), label: "Practice Again",
+    practiceJump: { from: page, to: currentSpot() },
+  });
   book = {
     ...book,
     minimumPages: page + 1,
@@ -4185,7 +4234,7 @@ async function startPractice() {
   pickTool("brush");
   touchSave();
   resize();
-  jumpPage(page);
+  jumpPage(page, 0);
   refresh();
 }
 function comparePractice(link) {
